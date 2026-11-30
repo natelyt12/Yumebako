@@ -29,6 +29,17 @@ function getTodayDateString() {
 }
 
 /**
+ * Order Bing cards oldest-first (left) to newest-last (right) for the carousel.
+ * @param {Array<Object>} items
+ * @returns {Array<Object>}
+ */
+function sortBingOldestFirst(items) {
+    return [...items].sort((a, b) =>
+        String(a?.startDate || "").localeCompare(String(b?.startDate || "")),
+    );
+}
+
+/**
  * BingSource.js
  * ---------------------------------------------------------------------------
  * Switcher source that provides Microsoft Bing daily wallpapers.
@@ -116,7 +127,7 @@ export class BingSource extends RemoteSource {
 
         // 1. Same date and resolution: hydrate cached items immediately.
         if (isSameDate && isSameConfig && hasValidCachedItems) {
-            return this._hydrateCachedItems(cachedItems);
+            return this._hydrateCachedItems(sortBingOldestFirst(cachedItems));
         }
 
         // 2. New day, first boot, or resolution changed: fetch fresh daily wallpapers.
@@ -174,7 +185,7 @@ export class BingSource extends RemoteSource {
                 throw firstError || new Error("Failed to fetch Bing daily wallpapers");
             }
 
-            const finalItems = uniqueCards(succeeded);
+            const finalItems = sortBingOldestFirst(uniqueCards(succeeded));
             this._releaseUnusedThumbs(
                 new Set(finalItems.map((i) => String(i.id))),
             );

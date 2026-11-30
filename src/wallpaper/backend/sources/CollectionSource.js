@@ -253,14 +253,15 @@ export class CollectionSource extends BaseSource {
     if (!Array.isArray(items)) return [];
 
     const cfg = getSettings().collectionConfig || {};
-    const mode = SORT_MODES.has(cfg.sortMode) ? cfg.sortMode : "effects";
+    const mode = SORT_MODES.has(cfg.sortMode) ? cfg.sortMode : "date";
 
     if (mode === "date") {
       const oldestFirst = cfg.sortOldestFirst === true;
+      // Carousel convention: oldest on the left, newest on the right by default.
       return [...items].sort((a, b) =>
         oldestFirst
-          ? itemAddedAt(a) - itemAddedAt(b)
-          : itemAddedAt(b) - itemAddedAt(a),
+          ? itemAddedAt(b) - itemAddedAt(a)
+          : itemAddedAt(a) - itemAddedAt(b),
       );
     }
 

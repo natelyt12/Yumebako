@@ -2,7 +2,7 @@ import "./manage.css";
 import { t, translateDOM } from "/src/core/i18n.js";
 import { renderIcons } from "/src/core/icon.js";
 import { showConfirm, showNotification } from "/src/core/ui.js";
-import { subscribe } from "/src/core/storageHandler.js";
+import { getSettings, subscribe } from "/src/core/storageHandler.js";
 import {
   escapeHtml,
   formatMetaDetailRows,
@@ -171,12 +171,21 @@ export function createManageGrid({
   /* ── Rendering ─────────────────────────────────────────────────────────── */
 
   /**
-   * Giữ nguyên thứ tự từ `DataControl` (chỉ Collection có sort theo cài đặt
-   * nguồn, các nguồn khác không áp dụng bất kỳ sort nào).
+   * Compute the Manage Grid display order from `DataControl` items.
+   * Non-collection sources (and Collection date mode) are ordered oldest-left to
+   * newest-right in the carousel, so we reverse them here to put newest at the top.
    * @param {Array<Object>} items
    * @returns {Array<Object>}
    */
   function getGridItems(items) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    if (dataControl.activeSourceId !== "collection") {
+      return [...items].reverse();
+    }
+    const cfg = getSettings().collectionConfig || {};
+    if (cfg.sortMode === "date") {
+      return [...items].reverse();
+    }
     return [...items];
   }
 

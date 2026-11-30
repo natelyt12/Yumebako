@@ -16,6 +16,7 @@ import linkSimpleIcon from "@phosphor-icons/core/assets/regular/link-simple.svg?
 import squaresFourIcon from "@phosphor-icons/core/assets/regular/squares-four.svg?raw";
 import clockIcon from "@phosphor-icons/core/assets/regular/clock.svg?raw";
 import cloudIcon from "@phosphor-icons/core/assets/regular/cloud.svg?raw";
+import cloudArrowDownIcon from "@phosphor-icons/core/assets/regular/cloud-arrow-down.svg?raw";
 import infoIcon from "@phosphor-icons/core/assets/regular/info.svg?raw";
 import bugIcon from "@phosphor-icons/core/assets/regular/bug.svg?raw";
 import uploadSimpleIcon from "@phosphor-icons/core/assets/regular/upload-simple.svg?raw";
@@ -103,6 +104,7 @@ dragHandle: withSize(dragHandleIcon, 16),
   particleEdit: withSize(pencilSimpleIcon, 16),
   particleDelete: withSize(trashIcon, 16),
   weather: withSize(cloudIcon, 16),
+  cloudDownload: withSize(cloudArrowDownIcon, 20),
   changeWallpaper: withSize(arrowClockwiseIcon, 20),
   arrowClockwise: withSize(arrowClockwiseIcon, 20),
   viewSource: withSize(linkSimpleIcon, 32),

@@ -20,12 +20,34 @@ export function createCollectionSidebar({ dataControl }) {
     form.className = "source_sidebar_form collection_sidebar_form";
 
     form.innerHTML = `
+        <div class="source_sidebar_section" id="coll_sidebar_rotation_section">
+            <span class="source_sidebar_section_title" data-i18n="sp.api.collection.rotation_title"></span>
+            <div id="coll_sidebar_rotation_control">
+                <select class="native_select" id="coll_sidebar_rotation">
+                    <option value="never" data-i18n="sp.api.collection.rotation_never"></option>
+                    <option value="new_tab" data-i18n="sp.api.collection.rotation_new_tab"></option>
+                    <option value="10m" data-i18n="sp.api.collection.rotation_10m"></option>
+                    <option value="30m" data-i18n="sp.api.collection.rotation_30m"></option>
+                    <option value="1h" data-i18n="sp.api.collection.rotation_1h"></option>
+                    <option value="3h" data-i18n="sp.api.collection.rotation_3h"></option>
+                    <option value="1d" data-i18n="sp.api.collection.rotation_1d"></option>
+                </select>
+            </div>
+            <span class="tooltip" id="coll_sidebar_rotation_tooltip" data-i18n="sp.api.collection.rotation_tooltip"></span>
+            <label class="btn" data-action="toggle" id="coll_sidebar_rotation_random_row">
+                <div class="btn_body">
+                    <span class="btn_title" data-i18n="sp.api.collection.rotation_random"></span>
+                </div>
+                <input type="checkbox" id="coll_sidebar_rotation_random" />
+            </label>
+            <span class="tooltip" data-i18n="sp.api.collection.rotation_random_tooltip"></span>
+        </div>
         <div class="source_sidebar_section">
             <span class="source_sidebar_section_title" data-i18n="sp.api.collection.sort_title"></span>
             <select class="native_select" id="coll_sidebar_sort_mode">
+                <option value="date" data-i18n="sp.api.collection.sort_date"></option>
                 <option value="effects" data-i18n="sp.api.collection.sort_effects"></option>
                 <option value="video" data-i18n="sp.api.collection.sort_video"></option>
-                <option value="date" data-i18n="sp.api.collection.sort_date"></option>
                 <option value="source" data-i18n="sp.api.collection.sort_source"></option>
             </select>
         </div>
@@ -67,6 +89,16 @@ export function createCollectionSidebar({ dataControl }) {
     const orderList = form.querySelector("#coll_sidebar_source_order");
     const volumeSection = form.querySelector("#coll_sidebar_volume_section");
     const soundCheckbox = form.querySelector("#coll_sidebar_video_sound");
+    const rotationSelect = form.querySelector("#coll_sidebar_rotation-native");
+    const rotationBtn = form.querySelector("#coll_sidebar_rotation");
+    const rotationControl = form.querySelector("#coll_sidebar_rotation_control");
+    const rotationRandomRow = form.querySelector(
+        "#coll_sidebar_rotation_random_row",
+    );
+    const rotationRandomCheckbox = form.querySelector(
+        "#coll_sidebar_rotation_random",
+    );
+    const rotationTooltip = form.querySelector("#coll_sidebar_rotation_tooltip");
 
     /* ── Settings helpers ─────────────────────────────────────────────────── */
 
@@ -353,6 +385,55 @@ export function createCollectionSidebar({ dataControl }) {
         saveConfig({ videoSound: soundCheckbox.checked });
     });
 
+    /* ── Rotation ─────────────────────────────────────────────────────────── */
+
+    const ROTATION_MODES = [
+        "never",
+        "new_tab",
+        "10m",
+        "30m",
+        "1h",
+        "3h",
+        "1d",
+    ];
+
+    function updateRotationAvailability() {
+        const isCollectionActive = dataControl?.activeSourceId === "collection";
+        const canRotate =
+            isCollectionActive && (dataControl.items?.length ?? 0) >= 2;
+
+        rotationControl.classList.toggle("disabled_section", !canRotate);
+        rotationRandomRow?.classList.toggle("disabled_section", !canRotate);
+        if (rotationBtn) rotationBtn.disabled = !canRotate;
+        if (rotationSelect) rotationSelect.disabled = !canRotate;
+        if (rotationRandomCheckbox) rotationRandomCheckbox.disabled = !canRotate;
+
+        if (rotationTooltip) {
+            const key = canRotate
+                ? "sp.api.collection.rotation_tooltip"
+                : "sp.api.collection.rotation_disabled_tooltip";
+            const fallback = canRotate
+                ? "Chỉ tự động đổi khi đang dùng Bộ sưu tập."
+                : "Cần ít nhất 2 hình nền trong Bộ sưu tập để bật tự động đổi.";
+            rotationTooltip.dataset.i18n = key;
+            rotationTooltip.textContent = t(key, fallback);
+        }
+    }
+
+    rotationSelect.addEventListener("change", () => {
+        const mode = ROTATION_MODES.includes(rotationSelect.value)
+            ? rotationSelect.value
+            : "never";
+        saveConfig({
+            rotationInterval: mode,
+            rotationLastAt: Date.now(),
+        });
+    });
+
+    rotationRandomCheckbox.addEventListener("change", () => {
+        saveConfig({ rotationRandom: rotationRandomCheckbox.checked });
+    });
+
     /* ── Sync from settings ───────────────────────────────────────────────── */
 
     const SORT_MODES = ["effects", "video", "date", "source"];
@@ -362,7 +443,7 @@ export function createCollectionSidebar({ dataControl }) {
 
         const sortMode = SORT_MODES.includes(cfg.sortMode)
             ? cfg.sortMode
-            : "effects";
+            : "date";
         // Keeps the hidden select (the value store) and the visible dropdown
         // label in step.
         setDropdownValue(sortSelect, sortMode);
@@ -376,6 +457,13 @@ export function createCollectionSidebar({ dataControl }) {
         soundCheckbox.checked = sound;
         volumeSlider.setValueNoAnim(Math.round(vol * 100));
         updateVolumeDisabledState(sound);
+
+        const rotationInterval = ROTATION_MODES.includes(cfg.rotationInterval)
+            ? cfg.rotationInterval
+            : "never";
+        setDropdownValue(rotationSelect, rotationInterval);
+        rotationRandomCheckbox.checked = cfg.rotationRandom === true;
+        updateRotationAvailability();
     }
 
     return {

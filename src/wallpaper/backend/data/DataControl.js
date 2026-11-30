@@ -5,6 +5,10 @@ import {
   removeFromStore,
 } from "/src/core/db.js";
 import { runMediaGC, setMediaGCDataControl } from "./mediaGC.js";
+import {
+  maybeRotateCollectionOnStartup,
+  touchCollectionRotationTimestamp,
+} from "./rotationManager.js";
 import { uniqueCards, stripCardBlobs } from "./cardUtils.js";
 import { describeFetchError } from "./errors.js";
 import { t } from "/src/core/i18n.js";
@@ -303,6 +307,10 @@ export class DataControl {
     } finally {
       isInitialSubscribe = false;
     }
+
+    // Advance collection index on startup when rotation is due ("new_tab" or elapsed interval)
+    // before emitting `card:hard` so the rotated wallpaper renders immediately.
+    maybeRotateCollectionOnStartup(this);
 
     // Trigger initial desktop wallpaper render with entrance animation.
     const initialCard = this.activeCard;
@@ -894,6 +902,10 @@ export class DataControl {
         sourceIndices,
       },
     });
+
+    if (this.activeSourceId === "collection") {
+      touchCollectionRotationTimestamp();
+    }
 
     this.emit("card:hard", {
       index,

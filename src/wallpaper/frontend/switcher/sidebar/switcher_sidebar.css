@@ -169,7 +169,7 @@
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 12px 20px;
+    padding: 12px 20px 20px;
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -202,7 +202,7 @@
     flex-direction: column;
     gap: 16px;
     box-sizing: border-box;
-    min-height: 100%;
+    padding-bottom: 8px;
   }
 
   .source_sidebar_section {
@@ -211,7 +211,8 @@
     gap: 8px;
   }
 
-  .source_sidebar_section.disabled_section {
+  .source_sidebar_section.disabled_section,
+  .source_sidebar_section .disabled_section {
     opacity: 0.45;
     pointer-events: none;
     transition: opacity 0.2s var(--smooth);

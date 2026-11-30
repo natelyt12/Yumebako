@@ -130,7 +130,7 @@ import { initDate, initClock } from "/src/core/time.js";
  * @property {string}            language           - Locale id (e.g. "en", "vi").
  * @property {{query:string, categories:Object, resolution:string, sorting:string, topRange:string}} wallhavenConfig - Wallhaven search parameters.
  * @property {BingConfig}        bingConfig         - Bing wallpaper provider parameters.
- * @property {{videoSound:boolean, videoVolume:number, sortMode:"effects"|"video"|"date"|"source", sortOldestFirst:boolean, sourceOrder:string[]}} collectionConfig - Collection wallpaper settings (video audio, volume, ordering).
+ * @property {{videoSound:boolean, videoVolume:number, sortMode:"effects"|"video"|"date"|"source", sortOldestFirst:boolean, sourceOrder:string[], rotationInterval:"never"|"new_tab"|"10m"|"30m"|"1h"|"3h"|"1d", rotationRandom:boolean, rotationLastAt:number}} collectionConfig - Collection wallpaper settings (video audio, volume, ordering, rotation).
  * @property {UnsplashConfig}    unsplashConfig     - Unsplash provider parameters.
  * @property {boolean}           debugMode          - Show the Developer / Debug settings tab.
  * @property {boolean}           debugI18n          - Highlight missing i18n keys.
@@ -284,11 +284,17 @@ const defaultSettings = {
     videoSound: false,
     videoVolume: 1,
     /** @type {"effects"|"video"|"date"|"source"} */
-    sortMode: "effects",
+    sortMode: "date",
     /** Only used by `sortMode: "date"`: true keeps the oldest first. */
     sortOldestFirst: false,
     /** Group priority used by `sortMode: "source"`. */
     sourceOrder: [...DEFAULT_COLLECTION_SOURCE_ORDER],
+    /** @type {"never"|"new_tab"|"10m"|"30m"|"1h"|"3h"|"1d"} */
+    rotationInterval: "never",
+    /** Rotate randomly instead of sequentially from left to right. */
+    rotationRandom: false,
+    /** Timestamp (ms) of the last collection rotation or manual selection. */
+    rotationLastAt: 0,
   },
   unsplashConfig: {
     query: "",

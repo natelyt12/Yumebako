@@ -56,6 +56,8 @@ export function ensureDropdownInner(dropdown) {
 // Open a dropdown with proper bounds, max-height and open_upwards calculation.
 export function openDropdown(dropdown, btn) {
     if (!dropdown || !btn) return;
+    clearTimeout(dropdown._closeTimer);
+    clearTimeout(dropdown._overflowTimer);
     closeAllDropdowns(dropdown);
 
     const inner = ensureDropdownInner(dropdown);
@@ -129,29 +131,25 @@ export function openDropdown(dropdown, btn) {
     }
     dropdown.style.zIndex = highestZ;
 
-    // Commit initial height = 0 in a single reflow
-    dropdown.offsetHeight;
+    // Commit initial height = 0 in a single reflow, then start opening on this frame.
+    void dropdown.offsetHeight;
 
-    // Restore transition and trigger opening on the next paint frame
     dropdown.style.removeProperty("transition");
     btn.classList.add("btn_active");
 
-    requestAnimationFrame(() => {
-        if (dropdown.classList.contains("active") && !dropdown.classList.contains("closing")) {
-            dropdown.style.height = `${targetHeight}px`;
-            dropdown.classList.add("opening");
+    if (dropdown.classList.contains("active") && !dropdown.classList.contains("closing")) {
+        dropdown.style.height = `${targetHeight}px`;
+        dropdown.classList.add("opening");
 
-            if (naturalHeight > available) {
-                clearTimeout(dropdown._overflowTimer);
-                dropdown._overflowTimer = setTimeout(() => {
-                    if (dropdown.classList.contains("opening")) {
-                        dropdown.style.overflowY = "auto";
-                        inner.style.position = "static";
-                    }
-                }, 360);
-            }
+        if (naturalHeight > available) {
+            dropdown._overflowTimer = setTimeout(() => {
+                if (dropdown.classList.contains("opening")) {
+                    dropdown.style.overflowY = "auto";
+                    inner.style.position = "static";
+                }
+            }, 360);
         }
-    });
+    }
 }
 
 // Close an open dropdown unless it was reopened within the animation window.
@@ -179,7 +177,8 @@ export function closeDropdown(dropdown, btn) {
 
     if (btn) btn.classList.remove("btn_active");
 
-    setTimeout(() => {
+    clearTimeout(dropdown._closeTimer);
+    dropdown._closeTimer = setTimeout(() => {
         if (!dropdown.classList.contains("opening")) {
             dropdown.classList.remove("active", "open_upwards", "closing");
 

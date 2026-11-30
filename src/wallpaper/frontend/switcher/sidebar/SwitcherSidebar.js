@@ -1,7 +1,7 @@
 import "./switcher_sidebar.css";
 import { t } from "/src/core/i18n.js";
 import { renderIcons } from "/src/core/icon.js";
-import { Drawer } from "/src/core/ui.js";
+import { Drawer, closeAllDropdowns } from "/src/core/ui.js";
 import { createWallhavenSidebar } from "./WallhavenSidebar.js";
 import { createCollectionSidebar } from "./CollectionSidebar.js";
 import { createBingSidebar } from "./BingSidebar.js";
@@ -179,6 +179,7 @@ export class SwitcherSidebar {
   }
 
   close() {
+    closeAllDropdowns();
     this.drawer.close();
   }
 

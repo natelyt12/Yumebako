@@ -4,6 +4,7 @@ import {
   showNotification,
   attemptCloseSubmenu,
   closeSubmenu,
+  closeAllDropdowns,
 } from "/src/core/ui.js";
 import { getSettings } from "/src/core/storageHandler.js";
 import { dataControl } from "../../backend/data/DataControl.js";
@@ -753,6 +754,7 @@ export class WallpaperSwitcher {
   close() {
     if (!this.isOpen) return;
     this.isOpen = false;
+    closeAllDropdowns();
     if (this.hasActiveSubmenu()) {
       closeSubmenu(true);
     }
