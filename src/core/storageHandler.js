@@ -334,7 +334,7 @@ const defaultSettings = {
     },
     search: {
       enabled: false,
-      position: { ax: 50, ay: 50, x: 0, y: 0, w: 440, h: 44 },
+      position: { ax: 50, ay: 50, x: 0, y: 0, w: 440, h: 40 },
       config: {
         provider: "google",
         open_in_new_tab: false,
@@ -343,6 +343,7 @@ const defaultSettings = {
         reduce_animation: false,
         autocomplete_bookmarks: false,
         autocomplete_history: false,
+        autocomplete_limit: 6,
       },
     },
   },
