@@ -40,6 +40,8 @@ import pencilSimpleIcon from "@phosphor-icons/core/assets/regular/pencil-simple.
 import prohibitIcon from "@phosphor-icons/core/assets/regular/prohibit.svg?raw";
 import dragHandleIcon from "@phosphor-icons/core/assets/regular/dots-six-vertical.svg?raw";
 import magnifyingGlassIcon from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
+import calculatorIcon from "@phosphor-icons/core/assets/regular/calculator.svg?raw";
+import copyIcon from "@phosphor-icons/core/assets/regular/copy.svg?raw";
 import googleLogoIcon from "@phosphor-icons/core/assets/regular/google-logo.svg?raw";
 import youtubeLogoIcon from "@phosphor-icons/core/assets/regular/youtube-logo.svg?raw";
 import githubLogoIcon from "@phosphor-icons/core/assets/regular/github-logo.svg?raw";
@@ -138,6 +140,8 @@ dragHandle: withSize(dragHandleIcon, 16),
   directUrl: withSize(globeIcon, 18),
   autocompleteBookmark: withSize(bookmarkSimpleIcon, 15),
   autocompleteHistory: withSize(clockIcon, 15),
+  calculator: withSize(calculatorIcon, 18),
+  copy: withSize(copyIcon, 15),
   caretUpSmall: withSize(caretUpIcon, 9),
   caretDownSmall: withSize(caretDownIcon, 9),
 };

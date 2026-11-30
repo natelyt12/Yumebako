@@ -90,12 +90,24 @@ export function buildOrderedProviders(defaultId) {
   };
 }
 
+const CALC_COMMAND = {
+  id: "calc",
+  label: "Calculator",
+  icon: "calculator",
+  url: "",
+  isCommand: true,
+};
+
+function getAllPrefixProviders() {
+  return [...EXTRA_PROVIDERS, CALC_COMMAND];
+}
+
 function getProviderPrefix(provider) {
   return `/${provider.id.replace(/_/g, "-")}`;
 }
 
 /**
- * Return matching `/prefix` command items for EXTRA_PROVIDERS when input starts with `/`.
+ * Return matching `/prefix` command items for EXTRA_PROVIDERS and `/calc` when input starts with `/`.
  * @param {string} query
  * @returns {Array<{ type: "prefix", id: string, providerId: string, prefix: string, title: string, displayUrl: string, icon: string }>}
  */
@@ -105,38 +117,40 @@ export function getPrefixSuggestions(query) {
   }
   const lower = query.toLowerCase();
   const term = lower.slice(1);
-  return EXTRA_PROVIDERS.filter((provider) => {
-    const prefix = getProviderPrefix(provider);
-    if (!term) return true;
-    return (
-      prefix.startsWith(lower) ||
-      provider.label.toLowerCase().includes(term)
-    );
-  }).map((provider) => {
-    const prefix = getProviderPrefix(provider);
-    return {
-      type: "prefix",
-      id: `prefix:${provider.id}`,
-      providerId: provider.id,
-      prefix,
-      title: provider.label,
-      displayUrl: prefix,
-      icon: provider.icon,
-    };
-  });
+  return getAllPrefixProviders()
+    .filter((provider) => {
+      const prefix = getProviderPrefix(provider);
+      if (!term) return true;
+      return (
+        prefix.startsWith(lower) ||
+        provider.label.toLowerCase().includes(term)
+      );
+    })
+    .map((provider) => {
+      const prefix = getProviderPrefix(provider);
+      return {
+        type: "prefix",
+        id: `prefix:${provider.id}`,
+        providerId: provider.id,
+        prefix,
+        title: provider.label,
+        displayUrl: prefix,
+        icon: provider.icon,
+      };
+    });
 }
 
 /**
- * Match an exact `/prefix` or `/prefix <query>` command for EXTRA_PROVIDERS.
+ * Match an exact `/prefix` or `/prefix <query>` command for EXTRA_PROVIDERS and `/calc`.
  * @param {string} rawInput
- * @returns {{ provider: { id: string, label: string, icon: string, url: string }, prefix: string, prefixLength: number, hasSpace: boolean, restQuery: string }|null}
+ * @returns {{ provider: { id: string, label: string, icon: string, url: string, isCommand?: boolean }, prefix: string, prefixLength: number, hasSpace: boolean, restQuery: string }|null}
  */
 export function resolvePrefixCommand(rawInput) {
   if (typeof rawInput !== "string") return null;
   const match = rawInput.match(/^\/([a-z0-9-]+)(?:(\s+)(.*))?$/i);
   if (!match) return null;
   const prefix = `/${match[1].toLowerCase()}`;
-  const provider = EXTRA_PROVIDERS.find(
+  const provider = getAllPrefixProviders().find(
     (p) => getProviderPrefix(p) === prefix,
   );
   if (!provider) return null;

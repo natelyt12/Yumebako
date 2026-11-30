@@ -1,7 +1,7 @@
 @layer features {
   .search-widget {
     min-width: 240px;
-    min-height: 44px;
+    min-height: 40px;
     overflow: visible;
   }
 
@@ -17,11 +17,9 @@
     cursor: text;
     overflow: visible;
     box-sizing: border-box;
-    font-family: "Quicksand", "Mulish", sans-serif;
+    font-family: "Google Sans", "Quicksand", "Mulish", sans-serif;
     font-weight: 400;
-    transition:
-      border-color 0.2s var(--ease_out),
-      box-shadow 0.2s var(--ease_out);
+    transition: border-color 0.2s var(--ease_out);
   }
 
   .search-box::before {
@@ -42,10 +40,6 @@
 
   .search-box.is-focused {
     border-color: var(--input-border-focus);
-    box-shadow:
-      0 8px 32px rgba(0, 0, 0, 0.35),
-      0 0 0 3px var(--glass-highlight),
-      inset 0 1px 0 var(--glass-border);
   }
 
   /* ── Leading Icon Slot (Search <-> Active Provider Swap on Focus) ──────── */
@@ -313,6 +307,9 @@
     box-sizing: border-box;
     border-radius: 18px;
     border: 1px solid var(--glass-border);
+    background: var(--bg-panel);
+    -webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
+    backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
     box-shadow:
       0 14px 36px rgba(0, 0, 0, 0.34),
       inset 0 1px 0 var(--glass-inset);
@@ -321,21 +318,9 @@
     pointer-events: none;
     z-index: 25;
     transition:
-      height 0.28s var(--expo_out),
+      height 0.46s var(--expo_out),
       opacity 0.16s var(--ease_out),
       transform 0.2s var(--expo_out);
-  }
-
-  .search-autocomplete::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--bg-panel);
-    -webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
-    backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
-    z-index: -1;
-    pointer-events: none;
   }
 
   .search-autocomplete.is-open {
@@ -354,10 +339,7 @@
     opacity: 0;
     pointer-events: none;
     z-index: 0;
-    transition:
-      transform 0.22s var(--expo_out),
-      height 0.22s var(--expo_out),
-      opacity 0.18s var(--ease_out);
+    transition: opacity 0.18s var(--ease_out);
   }
 
   .search-autocomplete-item {
@@ -372,7 +354,7 @@
     border-radius: 12px;
     background: transparent;
     color: var(--text-primary);
-    font-family: "Quicksand", "Mulish", sans-serif;
+    font-family: "Google Sans", "Quicksand", "Mulish", sans-serif;
     text-align: left;
     cursor: pointer;
     box-sizing: border-box;
@@ -385,8 +367,8 @@
     opacity: 0;
     transform: scale(0.95);
     transition:
-      opacity 0.16s var(--ease_out),
-      transform 0.18s var(--expo_out);
+      opacity 0.28s var(--ease_out),
+      transform 0.34s var(--expo_out);
   }
 
   .search-autocomplete-favicon {
@@ -458,6 +440,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    gap: 6px;
     flex-shrink: 0;
     margin-left: auto;
     color: var(--text-secondary);
@@ -467,9 +450,56 @@
       opacity 0.18s var(--ease_out);
   }
 
+  .search-autocomplete-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    box-sizing: border-box;
+  }
+
   .search-autocomplete-item:hover .search-autocomplete-badge,
   .search-autocomplete-item.is-selected .search-autocomplete-badge {
     color: var(--text-primary);
     opacity: 1;
+  }
+
+  .search-autocomplete-item.is-calculator {
+    /* To cỡ 1.5x một item thông thường */
+    min-height: calc(1.5 * (13.5px * 1.25 + 11.5px * 1.2 + 17px));
+    padding: 12px 14px;
+    gap: 12px;
+  }
+
+  .search-autocomplete-item.is-calculator .search-autocomplete-title {
+    font-family:
+      "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman",
+      serif;
+    font-size: 21px;
+    font-weight: 400;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .search-autocomplete-item.is-calculator .search-autocomplete-url {
+    font-family:
+      "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman",
+      serif;
+    font-size: 13px;
+  }
+
+  .search-autocomplete-calc-hint {
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1;
   }
 }

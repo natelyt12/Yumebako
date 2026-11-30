@@ -28,12 +28,16 @@ test("parseDirectUrl rejects search queries, emails, bare filenames, and unsafe 
   assert.equal(parseDirectUrl("javascript:alert(1)"), null);
 });
 
-test("getPrefixSuggestions lists all extra providers on / and filters by prefix or label", () => {
+test("getPrefixSuggestions lists all extra providers plus /calc on / and filters by prefix or label", () => {
   const all = getPrefixSuggestions("/");
-  assert.equal(all.length, EXTRA_PROVIDERS.length);
+  assert.equal(all.length, EXTRA_PROVIDERS.length + 1);
   assert.deepEqual(
     getPrefixSuggestions("/you").map((item) => item.providerId),
     ["youtube"],
+  );
+  assert.deepEqual(
+    getPrefixSuggestions("/cal").map((item) => item.providerId),
+    ["calc"],
   );
   assert.deepEqual(
     getPrefixSuggestions("/google").map((item) => item.providerId),
@@ -51,5 +55,9 @@ test("resolvePrefixCommand matches exact /prefix with or without query", () => {
   const bare = resolvePrefixCommand("/google-ai");
   assert.equal(bare?.provider.id, "google_ai");
   assert.equal(bare?.hasSpace, false);
+  const calc = resolvePrefixCommand("/calc 2+2");
+  assert.equal(calc?.provider.id, "calc");
+  assert.equal(calc?.hasSpace, true);
+  assert.equal(calc?.restQuery, "2+2");
   assert.equal(resolvePrefixCommand("/unknown test"), null);
 });
