@@ -68,8 +68,9 @@ export function applyWidgetPositionStyles(widget, pos) {
         widget.style.width = `${pos.w}px`;
     }
     if (pos.h) {
-        widget.dataset.h = pos.h;
-        widget.style.height = `${pos.h}px`;
+        const normalizedH = widget.id === "widget-search" && pos.h === 44 ? 40 : pos.h;
+        widget.dataset.h = normalizedH;
+        widget.style.height = `${normalizedH}px`;
     }
 
     widget.style.left = `${ax}%`;
@@ -141,7 +142,7 @@ export async function initWidget() {
         "widget-date": { ax: 0, ay: 100, x: 0, y: -80 },
         "widget-lunar": { ax: 0, ay: 100, x: 0, y: -120 },
         "widget-weather": { ax: 100, ay: 0, x: -20, y: 20 },
-        "widget-search": { ax: 50, ay: 50, x: 0, y: 0, w: 440, h: 44 }
+        "widget-search": { ax: 50, ay: 50, x: 0, y: 0, w: 440, h: 40 }
     };
 
     widgetSubscriptions.forEach((unsub) => unsub());

@@ -377,17 +377,17 @@ function attachHandleEvents(handleEl, handleType, widget, container, constraints
 
         const initialLeft = anchorPxX - (startW * ax) / 100 + startX;
         const initialRight = initialLeft + startW;
+        const initialCenterX = initialLeft + startW / 2;
 
         const initialTop = anchorPxY - (startH * ay) / 100 + startY;
         const initialBottom = initialTop + startH;
+        const initialCenterY = initialTop + startH / 2;
 
         const step = 10; // 1 ô = 10px
+        let lastClientX = startMouseX;
+        let lastClientY = startMouseY;
 
-        const onMove = (moveEvent) => {
-            const currentX = moveEvent.clientX ?? moveEvent.touches?.[0]?.clientX;
-            const currentY = moveEvent.clientY ?? moveEvent.touches?.[0]?.clientY;
-            if (currentX === undefined || currentY === undefined) return;
-
+        const applyResize = (currentX, currentY, fromCenter) => {
             const rawDx = currentX - startMouseX;
             const rawDy = currentY - startMouseY;
 
@@ -397,15 +397,25 @@ function attachHandleEvents(handleEl, handleType, widget, container, constraints
             let newY = startY;
 
             // Horizontal resize có chặn biên container và min/max width
-            if (!constraints.lockWidth) {
-                if (handleType.includes("e")) {
+            if (!constraints.lockWidth && (handleType.includes("e") || handleType.includes("w"))) {
+                const isEast = handleType.includes("e");
+                const signedDx = isEast ? rawDx : -rawDx;
+                if (fromCenter) {
+                    const maxHalf = Math.min(initialCenterX, cWidth - initialCenterX);
+                    const containerMaxW = 2 * Math.floor(maxHalf / step) * step;
+                    const maxW = Math.max(constraints.minW, Math.min(constraints.maxW, containerMaxW));
+                    const halfDelta = Math.round(signedDx / step) * step;
+                    newW = Math.min(maxW, Math.max(constraints.minW, startW + 2 * halfDelta));
+                    const actualDeltaW = newW - startW;
+                    newX = startX + (ax / 100 - 0.5) * actualDeltaW;
+                } else if (isEast) {
                     const containerMaxW = Math.floor((cWidth - initialLeft) / step) * step;
                     const maxW = Math.max(constraints.minW, Math.min(constraints.maxW, containerMaxW));
                     const dx = Math.round(rawDx / step) * step;
                     newW = Math.min(maxW, Math.max(constraints.minW, startW + dx));
                     const actualDeltaW = newW - startW;
                     newX = startX + (ax / 100) * actualDeltaW;
-                } else if (handleType.includes("w")) {
+                } else {
                     const containerMaxW = Math.floor(initialRight / step) * step;
                     const maxW = Math.max(constraints.minW, Math.min(constraints.maxW, containerMaxW));
                     const dx = Math.round(rawDx / step) * step;
@@ -416,15 +426,25 @@ function attachHandleEvents(handleEl, handleType, widget, container, constraints
             }
 
             // Vertical resize có chặn biên container và min/max height
-            if (!constraints.lockHeight) {
-                if (handleType.includes("s")) {
+            if (!constraints.lockHeight && (handleType.includes("s") || handleType.includes("n"))) {
+                const isSouth = handleType.includes("s");
+                const signedDy = isSouth ? rawDy : -rawDy;
+                if (fromCenter) {
+                    const maxHalf = Math.min(initialCenterY, cHeight - initialCenterY);
+                    const containerMaxH = 2 * Math.floor(maxHalf / step) * step;
+                    const maxH = Math.max(constraints.minH, Math.min(constraints.maxH, containerMaxH));
+                    const halfDelta = Math.round(signedDy / step) * step;
+                    newH = Math.min(maxH, Math.max(constraints.minH, startH + 2 * halfDelta));
+                    const actualDeltaH = newH - startH;
+                    newY = startY + (ay / 100 - 0.5) * actualDeltaH;
+                } else if (isSouth) {
                     const containerMaxH = Math.floor((cHeight - initialTop) / step) * step;
                     const maxH = Math.max(constraints.minH, Math.min(constraints.maxH, containerMaxH));
                     const dy = Math.round(rawDy / step) * step;
                     newH = Math.min(maxH, Math.max(constraints.minH, startH + dy));
                     const actualDeltaH = newH - startH;
                     newY = startY + (ay / 100) * actualDeltaH;
-                } else if (handleType.includes("n")) {
+                } else {
                     const containerMaxH = Math.floor(initialBottom / step) * step;
                     const maxH = Math.max(constraints.minH, Math.min(constraints.maxH, containerMaxH));
                     const dy = Math.round(rawDy / step) * step;
@@ -445,6 +465,20 @@ function attachHandleEvents(handleEl, handleType, widget, container, constraints
             isWidgetDragDirty = true;
         };
 
+        const onMove = (moveEvent) => {
+            const currentX = moveEvent.clientX ?? moveEvent.touches?.[0]?.clientX;
+            const currentY = moveEvent.clientY ?? moveEvent.touches?.[0]?.clientY;
+            if (currentX === undefined || currentY === undefined) return;
+            lastClientX = currentX;
+            lastClientY = currentY;
+            applyResize(currentX, currentY, Boolean(moveEvent.shiftKey));
+        };
+
+        const onShiftToggle = (keyEvent) => {
+            if (keyEvent.key !== "Shift") return;
+            applyResize(lastClientX, lastClientY, Boolean(keyEvent.shiftKey));
+        };
+
         const onEnd = () => {
             widget.classList.remove("resizing");
             handleEl.classList.remove("active");
@@ -452,12 +486,16 @@ function attachHandleEvents(handleEl, handleType, widget, container, constraints
             window.removeEventListener("mouseup", onEnd);
             window.removeEventListener("touchmove", onMove);
             window.removeEventListener("touchend", onEnd);
+            window.removeEventListener("keydown", onShiftToggle);
+            window.removeEventListener("keyup", onShiftToggle);
         };
 
         window.addEventListener("mousemove", onMove);
         window.addEventListener("mouseup", onEnd);
         window.addEventListener("touchmove", onMove, { passive: false });
         window.addEventListener("touchend", onEnd);
+        window.addEventListener("keydown", onShiftToggle);
+        window.addEventListener("keyup", onShiftToggle);
     };
 
     handleEl.addEventListener("mousedown", (e) => {
