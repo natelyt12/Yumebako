@@ -38,9 +38,9 @@
     /* <<== ĐỘ DÀY THANH PROGRESS */
     --vf-bar-gap: 7px;
     /* <<== KHOẢNG HỞ (GAP) GIỮA CHÂN ẢNH TÂM VÀ THANH PROGRESS */
-    --vf-breathe-duration: 2.4s;
+    --vf-breathe-duration: 3s;
     /* <<== CHU KỲ THỞ OPACITY KHI ĐANG LƯỚT */
-    --vf-sweep-duration: 800ms;
+    --vf-sweep-duration: 600ms;
     /* <<== THỜI GIAN HAI VỆT CHỐT CHẠY TỪ TÂM RA MÉP */
 
     /* [1] Fade-out icon loading (chỉ icon ở tâm, không gồm label) */
@@ -131,13 +131,12 @@
   .wallpaper_switcher .carousel-viewfinder .vf-bar-base {
     position: absolute;
     inset: 0;
-    border-radius: 999px;
     background-color: var(--vf-stroke);
     transform-origin: center;
     transform: scaleX(1);
     opacity: 1;
     transition:
-      transform 0.28s var(--expo_out),
+      transform 0.8s var(--expo_out),
       opacity 0s;
   }
 
@@ -166,7 +165,7 @@
     opacity: 0;
     transform: scaleX(0);
     transition:
-      transform 0.25s var(--expo_out),
+      transform 1s var(--expo_out),
       opacity 0.2s ease;
   }
 
@@ -197,7 +196,7 @@
     }
 
     50% {
-      opacity: 0.3;
+      opacity: 0.2;
     }
   }
 

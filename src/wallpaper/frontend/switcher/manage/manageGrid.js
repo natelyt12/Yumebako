@@ -71,11 +71,6 @@ export function createManageGrid({
   el.innerHTML = `
         <div class="manage_toolbar" hidden>
             <div class="manage_toolbar_group">
-                <button type="button" class="btn manage_toolbar_btn" data-manage-action="settings">
-                    <i data-icon="settings"></i><span></span>
-                </button>
-            </div>
-            <div class="manage_toolbar_group">
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="upload">
                     <i data-icon="upload"></i><span data-i18n="sp.api.collection.upload_btn">Tải lên ảnh / video</span>
                 </button>
@@ -93,6 +88,9 @@ export function createManageGrid({
                 </button>
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="cancel-select" hidden>
                     <i data-icon="close"></i><span data-i18n="sp.api.collection.cancel_select_mode">Hủy chọn</span>
+                </button>
+                <button type="button" class="btn manage_toolbar_btn" data-manage-action="settings">
+                    <i data-icon="settings"></i><span></span>
                 </button>
             </div>
         </div>

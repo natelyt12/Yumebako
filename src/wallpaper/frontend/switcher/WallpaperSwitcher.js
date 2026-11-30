@@ -37,7 +37,7 @@ import "./carousel/carousel.css";
  */
 
 /** Duration of one carousel snap, in ms. */
-const CAROUSEL_DURATION = 600;
+const CAROUSEL_DURATION = 500;
 
 export class WallpaperSwitcher {
   constructor() {
@@ -257,7 +257,8 @@ export class WallpaperSwitcher {
    */
   isCarouselViewActive() {
     const host =
-      this._innerEl || this.container?.querySelector(".wallpaper_switcher_inner");
+      this._innerEl ||
+      this.container?.querySelector(".wallpaper_switcher_inner");
     return Boolean(host) && !host.classList.contains("submenu_active");
   }
 
@@ -333,7 +334,8 @@ export class WallpaperSwitcher {
    */
   syncEmptyState(isEmpty = (this.carousel?.count ?? 0) === 0) {
     const emptyEl =
-      this._emptyEl || this.container?.querySelector("#wallpaper_carousel_empty");
+      this._emptyEl ||
+      this.container?.querySelector("#wallpaper_carousel_empty");
     if (!emptyEl) return;
     emptyEl.classList.toggle("is-visible", isEmpty);
     if (isEmpty) {
@@ -740,10 +742,11 @@ export class WallpaperSwitcher {
    */
   hasActiveSubmenu() {
     const inner =
-      this._innerEl || this.container?.querySelector(".wallpaper_switcher_inner");
+      this._innerEl ||
+      this.container?.querySelector(".wallpaper_switcher_inner");
     return Boolean(
       inner?.classList.contains("submenu_active") ||
-        this.container?.classList.contains("submenu_active"),
+      this.container?.classList.contains("submenu_active"),
     );
   }
 

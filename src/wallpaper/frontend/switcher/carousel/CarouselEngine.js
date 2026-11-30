@@ -55,9 +55,6 @@ const NAV_COOLDOWN_MS = 80;
 /** Animation duration for collapse after card delete. */
 const COLLAPSE_MS = 600;
 
-/** Thời gian fade của một thẻ bị cắt khỏi cửa sổ dữ liệu (khớp carousel.css). */
-const FADE_OUT_MS = 200;
-
 /**
  * Khoảng lùi thêm sau khi animation quét viền kết thúc.
  *
@@ -758,7 +755,12 @@ export class CarouselEngine {
    */
   _animateTo(
     target,
-    { force = false, velocity = null, sinceMs = null, skipCommitDelay = false } = {},
+    {
+      force = false,
+      velocity = null,
+      sinceMs = null,
+      skipCommitDelay = false,
+    } = {},
   ) {
     if (this.isDeleting || this.count === 0) return;
 

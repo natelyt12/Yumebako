@@ -28,7 +28,8 @@
   .wallpaper_switcher_sidebar {
     position: absolute;
     top: 0;
-    left: 0;
+    left: auto;
+    right: 0;
     bottom: 0;
     width: 380px;
     max-width: calc(100vw - 32px);
@@ -40,18 +41,18 @@
        label/unit, plain descriptions...). Without this they inherit the page's
        default black and become unreadable on the glass surface. */
     color: var(--text-primary);
-    border-right: 1px solid var(--glass-border-sm, rgba(255, 255, 255, 0.12));
+    border-left: 1px solid var(--glass-border-sm, rgba(255, 255, 255, 0.12));
     border-top: 1px solid rgba(255, 255, 255, 0.14);
 
     /* Shadow uses a negative spread so it stays horizontal: the drawer must not
        use clip-path here — clip-path creates a Backdrop Root that cancels the
        backdrop-filter of ::before (the glass would stop blurring). */
     box-shadow:
-      12px 0 28px -24px rgba(0, 0, 0, 0.6),
-      inset -1px 0 0 rgba(255, 255, 255, 0.08);
+      -12px 0 28px -24px rgba(0, 0, 0, 0.6),
+      inset 1px 0 0 rgba(255, 255, 255, 0.08);
 
     /* Closing state: matches #setting_wrapper exit curve & timing */
-    transform: translateX(-100%);
+    transform: translateX(100%);
     visibility: hidden;
     pointer-events: none;
     z-index: 50;

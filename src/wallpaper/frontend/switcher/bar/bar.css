@@ -337,11 +337,6 @@
     font-family: inherit;
   }
 
-  /* Source settings trigger: icon button sitting just left of the source tabs. */
-  .wallpaper_source_settings {
-    flex-shrink: 0;
-  }
-
   .wallpaper_switcher_top_right {
     display: flex;
     align-items: center;
@@ -584,9 +579,13 @@
     height: 34px;
     white-space: nowrap;
     box-shadow: none;
+    -webkit-backdrop-filter: blur(0px) saturate(100%) brightness(1);
+    backdrop-filter: blur(0px) saturate(100%) brightness(1);
     transition:
-      box-shadow 0.5s var(--expo_out),
-      background-color 0.5s var(--expo_out);
+      box-shadow 0.45s ease,
+      background-color 0.45s ease,
+      backdrop-filter 0.45s ease,
+      -webkit-backdrop-filter 0.45s ease;
   }
 
   .wallpaper_source_tabs_wrapper:hover .wallpaper_source_tabs {
@@ -594,6 +593,11 @@
     background-color: var(--bg-panel, rgba(8, 8, 14, 0.55));
     -webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
     backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
+    transition:
+      box-shadow 0.5s var(--expo_out),
+      background-color 0.5s var(--expo_out),
+      backdrop-filter 0.5s var(--expo_out),
+      -webkit-backdrop-filter 0.5s var(--expo_out);
   }
 
   .wallpaper_source_tab {
@@ -629,6 +633,11 @@
     font-weight: 500;
   }
 
+  /* Giữ overflow: hidden cả lúc bung mở để chữ của các tab không bị tràn/chồng lên nhau ở vài frame đầu */
+  .wallpaper_source_tab:not(.active) {
+    overflow: hidden;
+  }
+
   /* Khoảng cách giữa các tab cạnh nhau khi mở rộng */
   .wallpaper_source_tab + .wallpaper_source_tab {
     margin-left: 3px;
@@ -642,7 +651,6 @@
     padding: 0;
     margin: 0 !important;
     border: none;
-    overflow: hidden;
     pointer-events: none;
     transform: scale(0.92);
   }

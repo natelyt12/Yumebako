@@ -53,7 +53,7 @@ export class SwitcherSidebar {
       overlayElement: this.overlayEl,
       triggerBtn: this.settingsBtn,
       width: "380px",
-      placement: "left",
+      placement: "right",
       onOpen: () => {
         if (this.currentSourceId) {
           const view = this.views.get(this.currentSourceId);

@@ -49,8 +49,7 @@ const MANAGE_SOURCES = new Set([
  *   - Source Tabs: Chuyển đổi giữa các nguồn hình nền (Collection, Wallhaven, Picre...)
  *   - Counter: Bộ đếm vị trí thẻ mềm (softIndex) / tổng số thẻ
  *   - Action Buttons: Các nút hành động cho thẻ hiện tại (Download, View Source, Add to Collection, Delete)
- *   - Top Bar: nút cài đặt nguồn (icon) nằm bên trái tab nguồn
- *   - Right Slot: Nút tải lên (Collection)
+ *   - Right Slot: Nút lấy ảnh mới, tải lên (Collection), cài đặt nguồn
  *
  * Hoạt động Reactive 100% theo State của DataControl.
  */
@@ -105,6 +104,9 @@ export class SwitcherBar {
     this.fetchBtn = container.querySelector("#wallpaper_fetch_btn");
     this.uploadBtn = container.querySelector("#wallpaper_upload_btn");
     this.settingsBtn = container.querySelector("#wallpaper_source_settings");
+    this.carouselSettingsBtn = container.querySelector(
+      "#wallpaper_carousel_settings_btn",
+    );
 
     this.tabButtons = new Map();
     this.sidebar = null;
