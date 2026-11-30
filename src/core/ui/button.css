@@ -96,8 +96,8 @@
   .btn:has(.btn_desc) {
     height: auto !important;
     min-height: 40px !important;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    padding-top: 11px;
+    padding-bottom: 9px;
   }
 
   /* Zone 3 — Trailing action, auto-rendered by `core/ui/button.js`. */
