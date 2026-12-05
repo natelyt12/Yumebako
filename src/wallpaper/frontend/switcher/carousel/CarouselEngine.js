@@ -56,14 +56,6 @@ const NAV_COOLDOWN_MS = 80;
 const COLLAPSE_MS = 600;
 
 /**
- * Khoảng lùi thêm sau khi animation quét viền kết thúc.
- *
- * Chỉ là epsilon chống lệch một frame giữa hẹn giờ và compositor, không phải
- * tham số của hiệu ứng: mọi thời lượng thật nằm trong `carousel.css`.
- */
-const VF_COMMIT_GRACE_MS = 40;
-
-/**
  * Tần số lò xo suy từ `duration`: ω = SPRING_OMEGA / (duration / 1000).
  *
  * Lò xo tới hạn đi hết 99% quãng đường ở ω·t ≈ 6.6 và đứng hẳn ở ω·t ≈ 9.6, nên 10
@@ -178,8 +170,6 @@ export class CarouselEngine {
     this._hardListeners = new Set();
     this._stateListeners = new Set();
     this._suppressHardSelect = false;
-    /** Hẹn giờ chốt thẻ sau khi vệt quét viền chạy xong (null = không có). */
-    this._commitId = null;
 
     this._applyAccentBg();
     this._bindInput();
@@ -303,11 +293,9 @@ export class CarouselEngine {
   /**
    * Cuộn mượt tới thẻ `index` (đã kẹp biên).
    * @param {number} index
-   * @param {Object} [options]
-   * @param {boolean} [options.skipCommitDelay=false] - Chốt cứng ngay khi cuộn tới nơi, bỏ qua độ trễ quét viền.
    */
-  scrollToCard(index, { skipCommitDelay = false } = {}) {
-    this._animateTo(this._clamp(index), { skipCommitDelay });
+  scrollToCard(index) {
+    this._animateTo(this._clamp(index));
   }
 
   /** Đi thêm `delta` thẻ so với đích gần nhất đang nhắm tới. */
@@ -522,7 +510,6 @@ export class CarouselEngine {
     if (!cardEl) return Promise.resolve(false);
 
     this.isDeleting = true;
-    this._cancelCommit();
     this.viewfinder?.classList.add("is-hidden");
     this._notifyState();
 
@@ -725,7 +712,6 @@ export class CarouselEngine {
   /** Gỡ toàn bộ listener và vòng lặp — gọi khi tháo switcher. */
   destroy() {
     this._cancelAnimation();
-    this._cancelCommit();
     this._wheelClear();
     this._listeners.forEach(({ target, type, handler, options }) =>
       target.removeEventListener(type, handler, options),
@@ -759,7 +745,7 @@ export class CarouselEngine {
       force = false,
       velocity = null,
       sinceMs = null,
-      skipCommitDelay = false,
+      alreadyHardNotified = false,
     } = {},
   ) {
     if (this.isDeleting || this.count === 0) return;
@@ -791,7 +777,7 @@ export class CarouselEngine {
       // nhảy bù một mạch. `sinceMs` là cú nhả kéo: lò xo ra đời ngay tại đó, nên
       // đồng hồ tính từ đó chứ không phải từ frame sau.
       lastMs: sinceMs ?? this._anim?.lastMs ?? null,
-      skipCommitDelay: Boolean(skipCommitDelay),
+      alreadyHardNotified: Boolean(alreadyHardNotified),
     };
     this._cancelAnimation();
     this._animId = requestAnimationFrame(this._tick);
@@ -850,9 +836,10 @@ export class CarouselEngine {
     this.continuousIndex = anim.target;
     this._renderAt(anim.target);
 
-    // Đứng yên chưa đủ để chốt: còn một vệt quét viền phải chạy hết (xem
-    // `_beginCommit`), trừ khi caller yêu cầu bỏ qua độ trễ này.
-    this._beginCommit({ immediate: anim.skipCommitDelay });
+    this._setSettled(true);
+    if (!anim.alreadyHardNotified) {
+      this._notifyHard();
+    }
   };
 
   /** Tần số góc của lò xo, suy từ `duration` — xem `SPRING_OMEGA`. */
@@ -1211,9 +1198,6 @@ export class CarouselEngine {
   /* ── Trạng thái & thông báo ───────────────────────────────────────────── */
 
   _setSettled(settled) {
-    // Mọi lần đổi trạng thái đều huỷ vệt quét đang chờ: hoặc vừa chốt xong, hoặc
-    // người dùng lại lướt tiếp nên vệt cũ không còn nghĩa.
-    this._cancelCommit();
     if (this.isSettled === settled) return;
     this.isSettled = settled;
     if (!settled) {
@@ -1222,58 +1206,6 @@ export class CarouselEngine {
       this.viewfinder?.classList.remove("is-moving");
     }
     this._notifyState(settled ? "hard" : "soft");
-  }
-
-  /**
-   * Dải vừa đứng yên: chạy vệt quét tiến độ rồi mới chốt.
-   *
-   * Hai vệt chạy từ tâm ra hai mép trong `--vf-sweep-duration`, xong mới
-   * `_setSettled(true)` rồi báo hard-select.
-   */
-  _beginCommit({ immediate = false } = {}) {
-    if (this.isSettled || this._commitId !== null) return;
-
-    const finish = () => {
-      this._commitId = null;
-      this._setSettled(true);
-      this._notifyHard();
-    };
-    if (immediate) {
-      finish();
-      return;
-    }
-    const sweepMs = this._vfDuration("--vf-sweep-duration");
-
-    this.viewfinder?.classList.add("is-settling");
-    // Không đọc được thời lượng (không có bảng CSS) thì chốt luôn, đừng treo.
-    if (sweepMs <= 0) {
-      finish();
-      return;
-    }
-    this._commitId = setTimeout(finish, sweepMs + VF_COMMIT_GRACE_MS);
-  }
-
-  /** Huỷ vệt quét đang chờ (nếu có). */
-  _cancelCommit() {
-    if (this._commitId !== null) {
-      clearTimeout(this._commitId);
-      this._commitId = null;
-    }
-    this.viewfinder?.classList.remove("is-settling");
-  }
-
-  /**
-   * Đọc một biến thời lượng của CSS, quy về ms.
-   *
-   * Cố tình không có giá trị dự phòng trong JS: `carousel.css` là nguồn duy nhất
-   * của hiệu ứng, đọc hụt nghĩa là hiệu ứng không tồn tại nên trả 0.
-   */
-  _vfDuration(name) {
-    if (!this.viewfinder) return 0;
-    const raw = getComputedStyle(this.viewfinder).getPropertyValue(name).trim();
-    const value = parseFloat(raw);
-    if (!Number.isFinite(value)) return 0;
-    return raw.endsWith("ms") ? value : value * 1000;
   }
 
   _notifySoft() {
@@ -1495,16 +1427,20 @@ export class CarouselEngine {
     // thật đang lệch khỏi layout nguyên nên cần được kéo về cho khớp. Kèm theo đà
     // của cú kéo — không có đà thì dải dừng ngay tại chỗ rồi mới được kéo về, đúng
     // một cú khựng ở mỗi lần nhả tay.
+    // Đổi hình nền ngay khi người dùng nhả chuột, không đợi lò xo settle xong.
+    let alreadyHardNotified = false;
+    if (this.items[target]) {
+      this.hardIndex = target;
+      this._notifyHard();
+      alreadyHardNotified = true;
+    }
+
     const releaseMs = performance.now();
     this._animateTo(target, {
       force: true,
       velocity: this._releaseVelocity(drag, releaseMs),
-      // Đồng hồ của lò xo bắt đầu từ lúc NHẢ, không phải từ mẫu di chuột cuối: dừng
-      // tay rồi mới buông là chuyện thường, mà suốt quãng đứng yên đó dải cũng đứng
-      // yên theo tay. Tính quãng đó vào đồng hồ thì frame đầu sau khi nhả đã đi một
-      // mạch bằng cả quãng đứng yên (tối đa `SPRING_MAX_STEP_MS`) — dải giật một cú
-      // về phía đích rồi mới bò nốt phần còn lại.
       sinceMs: releaseMs,
+      alreadyHardNotified,
     });
   }
 

@@ -40,8 +40,6 @@
     /* <<== KHOẢNG HỞ (GAP) GIỮA CHÂN ẢNH TÂM VÀ THANH PROGRESS */
     --vf-breathe-duration: 3s;
     /* <<== CHU KỲ THỞ OPACITY KHI ĐANG LƯỚT */
-    --vf-sweep-duration: 600ms;
-    /* <<== THỜI GIAN HAI VỆT CHỐT CHẠY TỪ TÂM RA MÉP */
 
     /* [1] Fade-out icon loading (chỉ icon ở tâm, không gồm label) */
     --loading-fadeout-duration: 0.4s;
@@ -137,56 +135,12 @@
     opacity: 1;
     transition:
       transform 0.8s var(--expo_out),
-      opacity 0s;
+      opacity 0.25s ease;
   }
 
   .wallpaper_switcher .carousel-viewfinder.is-moving .vf-bar-base {
     transform: scaleX(0.5);
     animation: wp-vf-breathe var(--vf-breathe-duration) ease-in-out infinite;
-  }
-
-  /* Hai vệt progress chốt thẻ: tách biệt hoàn toàn với nền thở.
-     Chạy linear từ tâm (0%) ra hết thanh 50%; nếu bị ngắt giữa chừng khi vẫn
-     đang lướt thì trượt mượt về 0 thay vì giật cục. */
-  .wallpaper_switcher .carousel-viewfinder .vf-bar-sweep {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 25%;
-    background-color: var(--vf-stroke);
-    opacity: 0;
-    transform: scaleX(0);
-    transition: none;
-  }
-
-  .wallpaper_switcher
-    .carousel-viewfinder.is-moving:not(.is-settling)
-    .vf-bar-sweep {
-    opacity: 0;
-    transform: scaleX(0);
-    transition:
-      transform 1s var(--expo_out),
-      opacity 0.2s ease;
-  }
-
-  .wallpaper_switcher .carousel-viewfinder .vf-bar-sweep.is-left {
-    left: 25%;
-    border-radius: 999px 0 0 999px;
-    transform-origin: right center;
-  }
-
-  .wallpaper_switcher .carousel-viewfinder .vf-bar-sweep.is-right {
-    right: 25%;
-    border-radius: 0 999px 999px 0;
-    transform-origin: left center;
-  }
-
-  .wallpaper_switcher .carousel-viewfinder.is-settling .vf-bar-sweep {
-    opacity: 1;
-    transform: scaleX(1);
-    transition:
-      transform var(--vf-sweep-duration) linear,
-      opacity 0.12s ease;
   }
 
   @keyframes wp-vf-breathe {
