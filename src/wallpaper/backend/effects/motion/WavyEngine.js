@@ -47,7 +47,8 @@ function createWavyController(element, initialConfig = null) {
   let lastTimestamp = null;
   let isActive = false;
   let hasStopped = false;
-  let entryStartTime = null;
+  let needsEntryBlend = false;
+  let entryElapsedMs = 0;
   let stopTransitionTimer = null;
   let stopTransitionHandler = null;
 
@@ -162,14 +163,13 @@ function createWavyController(element, initialConfig = null) {
     const parallaxY = mouseY * (parallaxAmp * 0.65);
 
     let blend = 1;
-    if (entryStartTime !== null) {
-      const progress = Math.min(
-        1,
-        Math.max(0, (timestamp - entryStartTime) / TOGGLE_TRANSITION_MS),
-      );
+    if (needsEntryBlend) {
+      // Advance by clamped frame delta so a heavy image upload never skips the start of the ease.
+      entryElapsedMs += Math.min(dt, 0.033) * 1000;
+      const progress = Math.min(1, entryElapsedMs / TOGGLE_TRANSITION_MS);
       blend = progress >= 1 ? 1 : 1 - Math.pow(2, -10 * progress);
       if (progress >= 1) {
-        entryStartTime = null;
+        needsEntryBlend = false;
       }
     }
 
@@ -198,7 +198,8 @@ function createWavyController(element, initialConfig = null) {
     isActive = true;
     syncPointerListener();
     lastTimestamp = null;
-    entryStartTime = hasStopped ? performance.now() : null;
+    needsEntryBlend = hasStopped;
+    entryElapsedMs = 0;
     hasStopped = false;
     if (sampler) sampler.reset();
     animationId = requestAnimationFrame(animate);
@@ -209,7 +210,8 @@ function createWavyController(element, initialConfig = null) {
     isActive = false;
     syncPointerListener();
     hasStopped = true;
-    entryStartTime = null;
+    needsEntryBlend = false;
+    entryElapsedMs = 0;
     if (animationId) {
       cancelAnimationFrame(animationId);
       animationId = null;

@@ -8,6 +8,7 @@ import { getWavyParallaxState, getSmoothedMouse } from "/src/wallpaper/backend/e
 // ==========================================
 export class EffectsEngine {
     static MAX_PER_LAYER = 5;
+    static FADE_DURATION_MS = 500;
 
     constructor() {
         this.dynamicContainer = document.querySelector(".wallpaper_effect_container");
@@ -35,9 +36,31 @@ export class EffectsEngine {
             top: "0", left: "0",
             width: "100%", height: "100%",
             pointerEvents: "none",
+            opacity: "0",
+            transition: `opacity ${EffectsEngine.FADE_DURATION_MS}ms ease`,
         });
         container.appendChild(canvas);
+        void canvas.offsetWidth;
+        canvas.style.opacity = "1";
         return canvas;
+    }
+
+    _fadeOutAndRemove(entry) {
+        entry.stop?.();
+        if (entry.animId) cancelAnimationFrame(entry.animId);
+        const canvas = entry.canvas;
+        if (!canvas) return;
+        canvas.style.transition = `opacity ${EffectsEngine.FADE_DURATION_MS}ms ease`;
+        canvas.style.opacity = "0";
+        let removed = false;
+        const cleanup = () => {
+            if (removed) return;
+            removed = true;
+            canvas.remove();
+        };
+        canvas.addEventListener("transitionend", cleanup, { once: true });
+        const timer = setTimeout(cleanup, EffectsEngine.FADE_DURATION_MS + 60);
+        timer.unref?.();
     }
 
     _getLayerMap(layer) {
@@ -120,10 +143,8 @@ export class EffectsEngine {
         const entry = layers.get(id);
         if (!entry) return;
         this._lastStateSignature = null;
-        entry.stop?.();
-        if (entry.animId) cancelAnimationFrame(entry.animId);
-        entry.canvas.remove();
         layers.delete(id);
+        this._fadeOutAndRemove(entry);
         this._updateZIndices(layer);
     }
 
@@ -212,9 +233,7 @@ export class EffectsEngine {
         this._lastStateSignature = null;
         const clearLayer = (map) => {
             for (const [, entry] of map) {
-                entry.stop?.();
-                if (entry.animId) cancelAnimationFrame(entry.animId);
-                entry.canvas.remove();
+                this._fadeOutAndRemove(entry);
             }
             map.clear();
         };
