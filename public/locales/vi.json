@@ -134,6 +134,7 @@
     "sp.api.collection.added_to_collection": "Đã thêm vào bộ sưu tập!",
     "sp.api.collection.already_saved": "Ảnh này đã có trong bộ sưu tập",
     "sp.api.collection.apply_error": "Lỗi khi áp dụng hình nền",
+    "sp.api.collection.audio_title": "Âm thanh",
     "sp.api.collection.bulk_delete_confirm_msg": "Bạn có chắc chắn muốn xóa {{count}} hình nền đã chọn không?",
     "sp.api.collection.bulk_delete_confirm_title": "Xác nhận xóa nhiều",
     "sp.api.collection.bulk_delete_customized_confirm_msg": "Một hoặc nhiều hình nền hiện đang sử dụng các tùy chỉnh hình nền, bạn có chắc chắn muốn xóa không?",

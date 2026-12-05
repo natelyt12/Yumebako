@@ -134,6 +134,7 @@
     "sp.api.collection.added_to_collection": "Added to collection!",
     "sp.api.collection.already_saved": "This image is already in the collection",
     "sp.api.collection.apply_error": "Error applying wallpaper",
+    "sp.api.collection.audio_title": "Audio",
     "sp.api.collection.bulk_delete_confirm_msg": "Are you sure you want to delete {{count}} selected wallpapers?",
     "sp.api.collection.bulk_delete_confirm_title": "Confirm Bulk Delete",
     "sp.api.collection.bulk_delete_customized_confirm_msg": "One or more wallpapers are currently using wallpaper customizations. Are you sure you want to delete them?",

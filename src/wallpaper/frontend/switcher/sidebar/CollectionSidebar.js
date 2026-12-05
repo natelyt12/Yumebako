@@ -65,6 +65,7 @@ export function createCollectionSidebar({ dataControl }) {
             <ul class="coll_sort_order" id="coll_sidebar_source_order"></ul>
         </div>
         <div class="source_sidebar_section">
+            <span class="source_sidebar_section_title" data-i18n="sp.api.collection.audio_title"></span>
             <label class="btn" data-action="toggle">
                 <div class="btn_body">
                     <span class="btn_title" data-i18n="sp.api.collection.video_sound"></span>
