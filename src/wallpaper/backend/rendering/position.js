@@ -1,4 +1,5 @@
 import { getSettings } from "/src/core/storageHandler.js";
+import { getWebGLWallpaper } from "./webglWallpaper.js";
 
 /**
  * @typedef {Object} ActiveMediaMetrics
@@ -16,21 +17,15 @@ let cachedNaturalSize = {
   isVideo: false,
 };
 
-/** Cached connected desktop `.image` and `.video` layers to avoid DOM queries during drag. */
-let cachedImageLayers = null;
+/** Cached connected desktop `#wallpaper_canvas` and `.video` layers to avoid DOM queries during drag. */
+let cachedCanvasLayer = null;
 let cachedVideoLayers = null;
 
-function getImageLayers() {
-  if (typeof document === "undefined") return [];
-  if (
-    cachedImageLayers &&
-    cachedImageLayers.length > 0 &&
-    cachedImageLayers.every((el) => el.isConnected)
-  ) {
-    return cachedImageLayers;
-  }
-  cachedImageLayers = Array.from(document.querySelectorAll(".image"));
-  return cachedImageLayers;
+function getCanvasLayer() {
+  if (typeof document === "undefined") return null;
+  if (cachedCanvasLayer?.isConnected) return cachedCanvasLayer;
+  cachedCanvasLayer = document.getElementById("wallpaper_canvas");
+  return cachedCanvasLayer;
 }
 
 function getVideoLayers() {
@@ -65,7 +60,7 @@ export function setActiveMediaNaturalSize({
 }
 
 /**
- * Resolve the active desktop wallpaper DOM element (`.video` when playing, else `.image`).
+ * Resolve the active desktop wallpaper DOM element (`.video` when playing, else `#wallpaper_canvas`).
  * @returns {HTMLElement|null}
  */
 function getActiveLayerElement() {
@@ -81,7 +76,7 @@ function getActiveLayerElement() {
       if (v.style.display !== "none") return v;
     }
   }
-  return getImageLayers()[0] || null;
+  return getCanvasLayer();
 }
 
 /**
@@ -124,49 +119,11 @@ export function getActiveMediaMetrics() {
 }
 
 /**
- * Measure active wallpaper metrics, probing the computed background image once
- * if natural dimensions are not yet cached.
+ * Measure active wallpaper metrics synchronously from cached natural size & active layer.
  *
  * @returns {Promise<ActiveMediaMetrics>}
  */
 export async function measureActiveMediaMetrics() {
-  const metrics = getActiveMediaMetrics();
-  if (
-    metrics.isVideo ||
-    (metrics.naturalWidth > 0 && metrics.naturalHeight > 0) ||
-    typeof document === "undefined" ||
-    typeof Image === "undefined"
-  ) {
-    return metrics;
-  }
-
-  const layer = getActiveLayerElement();
-  const bg =
-    layer && typeof getComputedStyle === "function"
-      ? getComputedStyle(layer).backgroundImage
-      : "";
-  const match = bg && bg.match(/url\(["']?(.*?)["']?\)/);
-  if (!match?.[1]) return metrics;
-
-  const probed = await new Promise((resolve) => {
-    const probe = new Image();
-    probe.onload = () =>
-      resolve({
-        width: probe.naturalWidth || 0,
-        height: probe.naturalHeight || 0,
-      });
-    probe.onerror = () => resolve(null);
-    probe.src = match[1];
-  });
-
-  if (probed && probed.width > 0 && probed.height > 0) {
-    setActiveMediaNaturalSize({
-      width: probed.width,
-      height: probed.height,
-      isVideo: false,
-    });
-  }
-
   return getActiveMediaMetrics();
 }
 
@@ -209,24 +166,19 @@ export function applyWallpaperPosition(customState) {
   const settings = getSettings();
   const state = customState ||
     settings.wallpaperPosition || { x: 50, y: 50, zoom: 1, mode: "cover" };
-  const realLayers = getImageLayers();
   const videoLayers = getVideoLayers();
 
   const mode = state.mode || "cover";
 
-  realLayers.forEach((realLayer) => {
-    realLayer.style.backgroundSize = mode;
-
-    if (mode === "contain") {
-      realLayer.style.backgroundPosition = "center";
-      realLayer.style.transformOrigin = "center";
-      realLayer.style.transform = "scale(1)";
-    } else {
-      realLayer.style.transformOrigin = `${state.x}% ${state.y}%`;
-      realLayer.style.backgroundPosition = `${state.x}% ${state.y}%`;
-      realLayer.style.transform = `scale(${state.zoom})`;
-    }
-  });
+  const webgl = getWebGLWallpaper();
+  if (webgl?.isSupported) {
+    webgl.setPosition({
+      x: state.x ?? 50,
+      y: state.y ?? 50,
+      zoom: state.zoom ?? 1,
+      mode,
+    });
+  }
 
   videoLayers.forEach((videoLayer) => {
     videoLayer.style.objectFit = mode;

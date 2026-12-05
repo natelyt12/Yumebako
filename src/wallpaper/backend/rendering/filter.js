@@ -1,4 +1,5 @@
 import { getSettings } from "/src/core/storageHandler.js";
+import { getWebGLWallpaper } from "./webglWallpaper.js";
 
 // Neutral value for every filter slider. Shared by the editor (initial values,
 // reset button) and the on-load applier so there is a single source of truth.
@@ -10,44 +11,26 @@ export const FILTER_DEFAULTS = {
   rgbShift: 0,
 };
 
-/** Id of the hidden SVG filter that splits the R/B channels. */
+/** Id of the hidden SVG filter that splits the R/B channels for video wallpapers. */
 const RGB_FILTER_ID = "wallpaper_rgb_shift";
 
 /** @type {{ svg: SVGElement, red: SVGElement, blue: SVGElement }|null} */
 let rgbFilter = null;
 
-/** Cached connected desktop layer references to avoid `querySelectorAll` per slider tick. */
-let cachedLayers = null;
-/** @type {HTMLElement|null} */
-let cachedBloomContainer = null;
+/** Cached connected desktop `<video>` layers to avoid `querySelectorAll` per slider tick. */
+let cachedVideoLayers = null;
 
-function getFilterLayers() {
+function getVideoLayers() {
+  if (typeof document === "undefined") return [];
   if (
-    cachedLayers &&
-    cachedLayers.all.length > 0 &&
-    cachedLayers.all.every((el) => el.isConnected)
+    cachedVideoLayers &&
+    cachedVideoLayers.length > 0 &&
+    cachedVideoLayers.every((el) => el.isConnected)
   ) {
-    return cachedLayers;
+    return cachedVideoLayers;
   }
-
-  const all = Array.from(document.querySelectorAll(".image, .video"));
-  const main = [];
-  const bloom = [];
-  for (const el of all) {
-    if (el.parentElement?.classList.contains("bloom_container")) {
-      bloom.push(el);
-    } else {
-      main.push(el);
-    }
-  }
-  cachedLayers = { all, main, bloom };
-  return cachedLayers;
-}
-
-function getBloomContainer() {
-  if (cachedBloomContainer?.isConnected) return cachedBloomContainer;
-  cachedBloomContainer = document.querySelector(".bloom_container");
-  return cachedBloomContainer;
+  cachedVideoLayers = Array.from(document.querySelectorAll(".video"));
+  return cachedVideoLayers;
 }
 
 /**
@@ -136,37 +119,40 @@ export function applyFilterConfig(config, { isVideo = isVideoWallpaper() } = {})
   const brightness = config.brightness ?? FILTER_DEFAULTS.brightness;
   const contrast = config.contrast ?? FILTER_DEFAULTS.contrast;
   const saturate = config.saturate ?? FILTER_DEFAULTS.saturate;
+  const bloom = config.bloom ?? FILTER_DEFAULTS.bloom;
   const rgbShift = Math.max(0, Number(config.rgbShift) || 0);
 
-  // The SVG filter is only referenced while the shift is non-zero, so an
-  // untouched wallpaper keeps the cheap CSS-only filter chain.
+  const webgl = getWebGLWallpaper();
+  if (webgl?.isSupported) {
+    if (isVideo) {
+      const videos = getVideoLayers();
+      const activeVideo =
+        videos.find((v) => v.style.display !== "none") || videos[0];
+      if (webgl.canvas) webgl.canvas.style.display = "block";
+      for (let i = 0; i < videos.length; i++) {
+        videos[i].style.opacity = "0";
+        videos[i].style.filter = "";
+      }
+      if (activeVideo) webgl.setVideo(activeVideo);
+    }
+    webgl.setFilters({ brightness, contrast, saturate, bloom, rgbShift });
+    return;
+  }
+
+  // Non-WebGL fallback
   let shiftPart = "";
   if (rgbShift > 0) {
     setRgbShift(rgbShift);
     shiftPart = ` url(#${RGB_FILTER_ID})`;
   } else if (rgbFilter) {
-    // Park the offsets at 0 so a stale dx never lingers in the DOM.
     setRgbShift(0);
   }
 
   const filterStr = `brightness(${brightness}) contrast(${contrast}) saturate(${saturate})${shiftPart}`;
-
-  // The bloom layer is a blurred, screen-blended copy of the same media, so it
-  // only takes the saturation — running the full chain again would double up.
-  const { main, bloom } = getFilterLayers();
-  for (let i = 0; i < main.length; i++) {
-    main[i].style.filter = filterStr;
-  }
-  const bloomFilterStr = `saturate(${saturate})`;
-  for (let i = 0; i < bloom.length; i++) {
-    bloom[i].style.filter = bloomFilterStr;
-  }
-
-  const bloomContainer = getBloomContainer();
-  if (bloomContainer) {
-    bloomContainer.style.opacity = isVideo
-      ? "0"
-      : String((config.bloom ?? FILTER_DEFAULTS.bloom) / 100);
+  const videos = getVideoLayers();
+  for (let i = 0; i < videos.length; i++) {
+    videos[i].style.opacity = "";
+    videos[i].style.filter = filterStr;
   }
 }
 

@@ -7,6 +7,7 @@ import {
 import { t } from "/src/core/i18n.js";
 import { extractM3ThemeFromImage } from "/src/core/materialColor.js";
 import { applyWallpaperFilters } from "./filter.js";
+import { getWebGLWallpaper } from "./webglWallpaper.js";
 import {
   applyWallpaperPosition,
   getActiveMediaMetrics,
@@ -17,13 +18,120 @@ import {
 /**
  * renderer.js
  * ---------------------------------------------------------------------------
- * Stateless Layer 4 desktop renderer for the `.image`, `.video`, and `.overlay`
- * DOM layers. Completely independent from DataControl state persistence and
- * Layer 3 source fetching logic.
+ * Stateless Layer 4 desktop renderer for the `#wallpaper_canvas` (WebGL2) and
+ * `.video` DOM layers. Completely independent from DataControl state persistence
+ * and Layer 3 source fetching logic.
  */
 
-// Thời gian mờ dần lớp phủ chuyển cảnh khi đổi hình nền (ms).
-const OVERLAY_FADE_MS = 400;
+// Giới hạn cạnh dài tối đa của texture WebGL2 (tránh vượt quá ngưỡng phần cứng).
+const MAX_WEBGL_TEXTURE_DIM = 3840;
+
+// Hệ số dự phòng cho Wavy scale và zoom nhẹ (1.25x kích thước màn hình thực tế).
+const VIEWPORT_TEXTURE_HEADROOM = 1.25;
+
+/**
+ * Compute target texture dimensions scaled to the user's screen size (plus small headroom)
+ * when the source image is larger than needed, preserving aspect ratio and never upscaling.
+ *
+ * @param {number} naturalWidth
+ * @param {number} naturalHeight
+ * @returns {{ width: number, height: number }|null} `null` if no downscale is needed.
+ */
+function getTargetTextureSize(naturalWidth, naturalHeight) {
+  if (naturalWidth <= 0 || naturalHeight <= 0) return null;
+
+  const dpr = Math.min(
+    typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1,
+    2,
+  );
+  const viewW =
+    (typeof window !== "undefined" ? window.innerWidth : 1920) *
+    dpr *
+    VIEWPORT_TEXTURE_HEADROOM;
+  const viewH =
+    (typeof window !== "undefined" ? window.innerHeight : 1080) *
+    dpr *
+    VIEWPORT_TEXTURE_HEADROOM;
+
+  // Match `cover` scaling so the shorter fitted side still meets viewport headroom.
+  const coverScale = Math.max(viewW / naturalWidth, viewH / naturalHeight);
+  const maxDimScale = MAX_WEBGL_TEXTURE_DIM / Math.max(naturalWidth, naturalHeight);
+  const scale = Math.min(coverScale, maxDimScale);
+
+  // Never upscale, and skip tiny reductions (<5%) to avoid unnecessary resampling.
+  if (scale >= 0.95) return null;
+
+  return {
+    width: Math.max(1, Math.round(naturalWidth * scale)),
+    height: Math.max(1, Math.round(naturalHeight * scale)),
+  };
+}
+
+/**
+ * Decode an image Blob off the main thread via `createImageBitmap` and
+ * downscale images larger than the user's viewport off-thread before WebGL2 upload.
+ * Falls back to `Image.decode()` when `createImageBitmap` is unavailable.
+ *
+ * @param {Blob} blob
+ * @returns {Promise<{ drawable: ImageBitmap|HTMLImageElement|null, naturalWidth: number, naturalHeight: number, ownedBitmap: ImageBitmap|null }>}
+ */
+async function decodeImageForRender(blob) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const fullBmp = await createImageBitmap(blob);
+      const naturalWidth = fullBmp.width || 0;
+      const naturalHeight = fullBmp.height || 0;
+      const target = getTargetTextureSize(naturalWidth, naturalHeight);
+
+      if (target) {
+        try {
+          const resizedBmp = await createImageBitmap(fullBmp, {
+            resizeWidth: target.width,
+            resizeHeight: target.height,
+            resizeQuality: "medium",
+          });
+          fullBmp.close();
+          return {
+            drawable: resizedBmp,
+            naturalWidth,
+            naturalHeight,
+            ownedBitmap: resizedBmp,
+          };
+        } catch {
+          // Fall through with fullBmp if resize options are unsupported.
+        }
+      }
+
+      return {
+        drawable: fullBmp,
+        naturalWidth,
+        naturalHeight,
+        ownedBitmap: fullBmp,
+      };
+    } catch {
+      // Fall back to HTMLImageElement decode below.
+    }
+  }
+
+  const decodeUrl = URL.createObjectURL(blob);
+  try {
+    const decoder = new Image();
+    decoder.src = decodeUrl;
+    if (typeof decoder.decode === "function") {
+      await decoder.decode();
+    }
+    return {
+      drawable: decoder.naturalWidth > 0 ? decoder : null,
+      naturalWidth: decoder.naturalWidth || 0,
+      naturalHeight: decoder.naturalHeight || 0,
+      ownedBitmap: null,
+    };
+  } catch {
+    return { drawable: null, naturalWidth: 0, naturalHeight: 0, ownedBitmap: null };
+  } finally {
+    URL.revokeObjectURL(decodeUrl);
+  }
+}
 
 /**
  * Escape HTML special characters for safe credit markup insertion.
@@ -48,6 +156,7 @@ class WallpaperRenderer {
     this.globalUI = null;
     this.hasActiveBackground = false;
     this.currentBlobUrl = null;
+    this.currentBitmap = null;
     this.currentType = null;
     this.currentId = null;
     this.currentCardUrl = null;
@@ -62,42 +171,10 @@ class WallpaperRenderer {
   initUI() {
     if (this.globalUI) return;
     this.globalUI = {
-      bg: document.querySelector(".image"),
+      canvas: document.getElementById("wallpaper_canvas"),
       video: document.querySelector(".video"),
       overlay: document.querySelector(".overlay"),
     };
-  }
-
-  /**
-   * Fade the transition overlay to full opacity before swapping the wallpaper.
-   * @returns {Promise<void>}
-   * @private
-   */
-  async _fadeToOverlay() {
-    this.initUI();
-    const overlay = this.globalUI?.overlay;
-    if (!overlay) return;
-
-    overlay.style.transition = `opacity ${OVERLAY_FADE_MS}ms var(--ease_in_out)`;
-    if (Number(getComputedStyle(overlay).opacity) >= 1) return;
-
-    overlay.style.opacity = 1;
-
-    await new Promise((resolve) => {
-      let timer = null;
-      const finish = () => {
-        overlay.removeEventListener("transitionend", onEnd);
-        if (timer) clearTimeout(timer);
-        resolve();
-      };
-      const onEnd = (event) => {
-        if (event.target === overlay && event.propertyName === "opacity")
-          finish();
-      };
-
-      overlay.addEventListener("transitionend", onEnd);
-      timer = setTimeout(finish, OVERLAY_FADE_MS + 120);
-    });
   }
 
   /**
@@ -105,8 +182,8 @@ class WallpaperRenderer {
    *
    * @param {Object} data - Render payload (`{ id, blob, type, effects, width, height }`).
    * @param {Object} [options]
-   * @param {boolean} [options.firstRun=false] - Play entrance animation instead of overlay fade.
-   * @param {((payload: Object) => void)|null} [options.onCommit=null] - Callback invoked once fade/decode succeeds and the render token is still valid.
+   * @param {boolean} [options.firstRun=false] - Play entrance animation instead of crossfade.
+   * @param {((payload: Object) => void)|null} [options.onCommit=null] - Callback invoked once decode succeeds and the render token is still valid.
    * @returns {Promise<boolean>}
    */
   async apply(data, { firstRun = false, onCommit = null } = {}) {
@@ -130,54 +207,43 @@ class WallpaperRenderer {
     }
 
     const token = ++this._renderToken;
-
-    if (!firstRun) await this._fadeToOverlay();
-    // Abort stale render if a newer apply request arrived while fading the overlay.
-    if (token !== this._renderToken) return false;
-
     const oldBlob = this.currentBlobUrl;
-    const newBlobUrl = URL.createObjectURL(data.blob);
+    const isVideo = data.type === "video";
+    const newBlobUrl = isVideo ? URL.createObjectURL(data.blob) : null;
     let naturalWidth = Number(data.width) || 0;
     let naturalHeight = Number(data.height) || 0;
     let decodedImage = null;
+    let ownedBitmap = null;
 
-    // Decode off the main thread to avoid frame hitches when swapping large images.
-    if (data.type !== "video" && newBlobUrl) {
-      try {
-        const decoder = new Image();
-        decoder.src = newBlobUrl;
-        if (typeof decoder.decode === "function") {
-          await decoder.decode();
-        }
-        if (decoder.naturalWidth > 0 && decoder.naturalHeight > 0) {
-          naturalWidth = decoder.naturalWidth;
-          naturalHeight = decoder.naturalHeight;
-          decodedImage = decoder;
-        }
-      } catch {
-        // Fall back to regular browser decoding if Image.decode() fails.
+    // Decode (and downscale >4K images) off the main thread to prevent UI freezes.
+    if (!isVideo) {
+      const decoded = await decodeImageForRender(data.blob);
+      if (decoded.naturalWidth > 0 && decoded.naturalHeight > 0) {
+        naturalWidth = decoded.naturalWidth;
+        naturalHeight = decoded.naturalHeight;
       }
+      decodedImage = decoded.drawable;
+      ownedBitmap = decoded.ownedBitmap;
     }
 
     // Abort stale render if a newer request superseded this one during decode.
     if (token !== this._renderToken) {
-      URL.revokeObjectURL(newBlobUrl);
+      if (newBlobUrl) URL.revokeObjectURL(newBlobUrl);
+      if (ownedBitmap) ownedBitmap.close();
       return false;
     }
 
+    const oldBitmap = this.currentBitmap;
     this.currentId = data.id || null;
     this.currentCardUrl = data.url || null;
     this.currentType = data.type;
     this.currentBlobUrl = newBlobUrl;
+    this.currentBitmap = ownedBitmap;
     this.hasActiveBackground = true;
 
-    // Apply this card's effect profile while the overlay still covers the viewport.
     const effects = data.effects || getDefaultWallpaperEffects();
-    const isVideo = data.type === "video";
     // Filter.js reads this to skip bloom on video wallpapers everywhere.
     document.body.dataset.wallpaperType = isVideo ? "video" : "image";
-    applyWallpaperFilters(effects.filter, { isVideo });
-    applyWallpaperPosition(effects.position);
 
     setActiveMediaNaturalSize({
       width: naturalWidth,
@@ -206,27 +272,34 @@ class WallpaperRenderer {
           v.play().catch(() => {});
         }
       });
-      document.querySelectorAll(".image").forEach((img) => {
-        img.style.display = "";
-        img.style.backgroundImage = "none";
-        img.style.backgroundColor = "";
-      });
+
+      // Re-run filter & position routing now that `.video` has its src & display state set.
+      applyWallpaperFilters(effects.filter, { isVideo: true });
+      applyWallpaperPosition(effects.position);
     } else {
+      const webgl = getWebGLWallpaper();
+      webgl?.stopVideo();
+
       document.querySelectorAll(".video").forEach((v) => {
         v.style.display = "none";
+        v.style.opacity = "";
         v.pause();
         v.removeAttribute("src");
       });
 
-      document.querySelectorAll(".image").forEach((img) => {
-        img.style.display = "";
-        img.style.backgroundColor = "";
-        if (newBlobUrl) {
-          img.style.backgroundImage = `url(${newBlobUrl})`;
-        } else {
-          img.style.backgroundImage = "none";
-        }
-      });
+      if (ui.canvas) ui.canvas.style.display = "block";
+      if (webgl?.isSupported && decodedImage) {
+        // Pass filters & position directly so `setImage` preserves the previous
+        // wallpaper's filters & position in `prev*` during the crossfade.
+        webgl.setImage(decodedImage, {
+          crossfade: !firstRun,
+          filters: effects.filter,
+          position: effects.position,
+        });
+      } else {
+        applyWallpaperFilters(effects.filter, { isVideo: false });
+        applyWallpaperPosition(effects.position);
+      }
     }
 
     if (oldBlob && oldBlob !== newBlobUrl) {
@@ -240,9 +313,26 @@ class WallpaperRenderer {
     }
 
     if (!isVideo) {
-      void this._applyM3GlassTheme(decodedImage || data.blob, token);
+      // Run M3 color quantization mid-crossfade (~120ms) so frame 0 avoids the
+      // texImage2D + QuantizerCelebi spike while glass colors still update during the fade.
+      const themeSource = decodedImage || data.blob;
+      const runTheme = () => {
+        if (token !== this._renderToken) {
+          if (oldBitmap && oldBitmap !== ownedBitmap) oldBitmap.close();
+          return;
+        }
+        void this._applyM3GlassTheme(themeSource, token).finally(() => {
+          if (oldBitmap && oldBitmap !== ownedBitmap) {
+            oldBitmap.close();
+          }
+        });
+      };
+      setTimeout(runTheme, firstRun ? 50 : 120);
     } else {
       this._clearM3GlassTheme();
+      if (oldBitmap && oldBitmap !== ownedBitmap) {
+        oldBitmap.close();
+      }
     }
 
     return true;
@@ -341,8 +431,8 @@ class WallpaperRenderer {
       }
     });
 
-    dc.on("card:effects_changed", ({ card, effects }) => {
-      if (!effects) return;
+    dc.on("card:effects_changed", ({ card, effects, fromSettingsSync }) => {
+      if (!effects || fromSettingsSync) return;
       if (
         card?.id &&
         this.currentId &&
