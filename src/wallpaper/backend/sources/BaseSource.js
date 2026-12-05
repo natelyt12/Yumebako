@@ -296,10 +296,6 @@ export class BaseSource {
       ...overrides,
     };
 
-    if (item.mediaType === "video" && item.effects?.filter) {
-      item.effects.filter.bloom = 0;
-    }
-
     return item;
   }
 

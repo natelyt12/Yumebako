@@ -41,7 +41,6 @@ const STANDARD_SPECS = [
 ];
 
 // Everything under here is expensive to render/composite, hence the divider.
-// `imageOnly` entries are skipped for video wallpapers.
 const HEAVY_SPECS = [
   {
     id: "bloom",
@@ -50,7 +49,6 @@ const HEAVY_SPECS = [
     max: 100,
     step: 10,
     unit: "%",
-    imageOnly: true,
   },
   {
     id: "rgbShift",
@@ -105,12 +103,7 @@ export function createFiltersPanel({ isVideo = false } = {}) {
 
   STANDARD_SPECS.forEach(renderSpec);
 
-  // Bloom is a blurred copy of the media, which makes no sense for a playing
-  // video — it gets no bloom control at all. RGB shift works on both media.
-  const heavySpecs = HEAVY_SPECS.filter(
-    (spec) => !(isVideo && spec.imageOnly),
-  );
-  if (heavySpecs.length > 0) {
+  if (HEAVY_SPECS.length > 0) {
     const heavyTitle = document.createElement("p");
     heavyTitle.className = "wallpaper_filter_group_title";
     heavyTitle.dataset.i18n = "sp.wallpaper_customization.heavy_effects";
@@ -120,7 +113,7 @@ export function createFiltersPanel({ isVideo = false } = {}) {
     );
     slidersHost.appendChild(heavyTitle);
 
-    heavySpecs.forEach(renderSpec);
+    HEAVY_SPECS.forEach(renderSpec);
   }
 
   const divider = document.createElement("div");
@@ -143,8 +136,6 @@ export function createFiltersPanel({ isVideo = false } = {}) {
     for (const [id, slider] of Object.entries(sliders)) {
       values[id] = slider.value;
     }
-    // Videos never carry bloom, even if the shared settings had a value.
-    if (isVideo) values.bloom = 0;
     return values;
   };
 

@@ -474,7 +474,6 @@ export class DataControl {
     const source = this.sources.get(sourceId) || this.activeSource;
     const resolvedSourceId = source?.id || sourceId || this.activeSourceId;
     const effects = normalizeWallpaperEffects(payload.effects || card.effects);
-    const isVideo = payload.type === "video";
 
     this.isApplyingCardEffects = true;
     try {
@@ -492,8 +491,7 @@ export class DataControl {
           brightness: effects.filter?.brightness ?? 1,
           contrast: effects.filter?.contrast ?? 1,
           saturate: effects.filter?.saturate ?? 1,
-          // Bloom is image-only: videos always run with it disabled.
-          bloom: isVideo ? 0 : effects.filter?.bloom ?? 0,
+          bloom: effects.filter?.bloom ?? 0,
           rgbShift: effects.filter?.rgbShift ?? 0,
           blur: effects.filter?.blur ?? 0,
           mode: effects.position?.mode || currentConf.mode || "cover",
@@ -1600,11 +1598,6 @@ export class DataControl {
       }
     }
 
-    // Bloom is image-only: strip it whenever a video profile is updated.
-    if (card.mediaType === "video" && card.effects.filter) {
-      card.effects.filter.bloom = 0;
-    }
-
     invalidateEffectStates(card.effects);
     this.sortCurrentItems();
 
@@ -1618,6 +1611,7 @@ export class DataControl {
       card,
       effects: card.effects,
       index: this.currentIndex,
+      fromSettingsSync: true,
     });
   }
 
