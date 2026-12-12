@@ -311,9 +311,15 @@ export class SwitcherBar {
     const content = `
             <div class="wallpaper_manage_submenu_header">
                 <span class="wallpaper_manage_submenu_title">${manageLabel}</span>
-                <button type="button" class="wallpaper_switcher_icon_btn submenu_back_btn">
-                    <i data-icon="close"></i>
-                </button>
+                <div class="wallpaper_customize_submenu_tools">
+                    <span
+                        class="wallpaper_customize_preview_hint"
+                        data-i18n="wallpaper_switcher.hold_v_preview"
+                    >Hold V to preview wallpaper</span>
+                    <button type="button" class="btn btn_icon wallpaper_switcher_icon_btn submenu_back_btn" data-variant="ghost">
+                        <i data-icon="close"></i>
+                    </button>
+                </div>
             </div>
             <div class="wallpaper_manage_submenu_content" id="wallpaper_manage_submenu_content"></div>
         `;
@@ -454,27 +460,21 @@ export class SwitcherBar {
             class="wallpaper_customize_preview_hint"
             data-i18n="wallpaper_switcher.hold_v_preview"
           >Hold V to preview wallpaper</span>
-          <button type="button" class="wallpaper_switcher_icon_btn submenu_back_btn">
+          <button type="button" class="btn btn_icon wallpaper_switcher_icon_btn submenu_back_btn" data-variant="ghost">
             <i data-icon="close"></i>
           </button>
         </div>
       </div>
       <div class="wallpaper_customize_submenu_content" id="wallpaper_customize_submenu_content">
         <aside class="wallpaper_customize_sidebar">
-          <div class="wallpaper_customize_preview_block">
-            <span
-              class="wallpaper_customize_preview_label"
-              data-i18n="wallpaper_switcher.currently_editing"
-            >Currently editing:</span>
-            <div class="manage_detail_figure wallpaper_customize_preview" id="wallpaper_customize_preview"></div>
-          </div>
           <div class="wallpaper_customize_tabs" role="tablist">
             ${tabsHtml}
           </div>
           <button
             type="button"
-            class="wallpaper_customize_reset_all"
+            class="btn wallpaper_customize_reset_all"
             id="wallpaper_customize_reset_all"
+            data-variant="danger"
           >
             <i data-icon="trash"></i>
             <span data-i18n="sp.wallpaper_customization.clear_all">${escapeHtml(t("sp.wallpaper_customization.clear_all", "Xóa toàn bộ tùy chỉnh"))}</span>
@@ -519,9 +519,6 @@ export class SwitcherBar {
       },
     });
 
-    this._renderCustomizePreview(
-      host.querySelector("#wallpaper_customize_preview"),
-    );
     this._bindCustomizeTabs(host, initialTabId);
     this._bindCustomizeDots(host);
   }
@@ -612,41 +609,6 @@ export class SwitcherBar {
   /** Release the hold-V preview (switcher closing). */
   unbindPreviewHold() {
     this._unbindPreviewKey(this.container);
-  }
-
-  /**
-   * Paint the desktop wallpaper's thumbnail in the Customize sidebar preview,
-   * using the same figure as the Manage grid's detail pane.
-   * @param {HTMLElement|null} figure
-   * @private
-   */
-  _renderCustomizePreview(figure) {
-    if (!figure) return;
-
-    const card = this.dataControl.activeCard;
-    const src = card?.thumbnailUrl || card?.url || "";
-    const isVideo =
-      card?.mediaType === "video" || Boolean(card?.type?.includes("video"));
-
-    const fallback = () => {
-      const box = document.createElement("div");
-      box.className = "bg_coll_no_thumb";
-      box.innerHTML = `<i data-icon="${isVideo ? "videoBadge" : "imageBadge"}"></i>`;
-      figure.replaceChildren(box);
-      renderIcons(box);
-    };
-
-    if (!src) {
-      fallback();
-      return;
-    }
-
-    const img = document.createElement("img");
-    img.src = src;
-    img.alt = card?.title || "";
-    img.decoding = "async";
-    img.addEventListener("error", fallback, { once: true });
-    figure.replaceChildren(img);
   }
 
   /**

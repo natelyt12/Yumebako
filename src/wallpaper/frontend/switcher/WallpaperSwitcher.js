@@ -22,7 +22,7 @@ import "./carousel/carousel.css";
 /**
  * WallpaperSwitcher.js
  * ---------------------------------------------------------------------------
- * Standalone bottom Wallpaper Switcher (Alt + W).
+ * Standalone bottom Wallpaper Switcher (Alt + X).
  *
  * Thin orchestrator assembling:
  *   - SwitcherBar (./bar)             — tabs, counter, actions and upload controls
@@ -102,6 +102,8 @@ export class WallpaperSwitcher {
         !state.isSettled
       ) {
         this.bar?.hideActions();
+      } else if (this.isOpen && state.status === "idle" && state.isSettled) {
+        this.bar?.renderActions(dataControl.activeCard);
       }
     });
 
@@ -625,6 +627,18 @@ export class WallpaperSwitcher {
     this.toggleBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       this.toggle();
+    });
+
+    // Settings button click
+    const settingsBtn = this.container.querySelector(
+      "#wallpaper_switcher_settings_btn",
+    );
+    settingsBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.close();
+      document
+        .getElementById("setting_toggle_btn")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
     // Close button click

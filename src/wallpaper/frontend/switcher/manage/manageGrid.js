@@ -83,16 +83,20 @@ export function createManageGrid({
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="delete-selected" data-variant="danger" hidden>
                     <i data-icon="bulkDelete"></i><span data-i18n="sp.api.collection.delete_selected">Xóa mục đã chọn</span>
                 </button>
+            </div>
+            <div class="manage_toolbar_group">
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="select">
                     <i data-icon="selectMode"></i><span data-i18n="sp.api.collection.select_mode">Chọn nhiều</span>
                 </button>
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="cancel-select" hidden>
                     <i data-icon="close"></i><span data-i18n="sp.api.collection.cancel_select_mode">Hủy chọn</span>
                 </button>
-                <button type="button" class="btn manage_toolbar_btn" data-manage-action="settings">
-                    <i data-icon="settings"></i><span></span>
-                </button>
             </div>
+        </div>
+        <div class="manage_preview_toolbar">
+            <button type="button" class="btn manage_toolbar_btn" data-manage-action="settings">
+                <i data-icon="settings"></i><span></span>
+            </button>
         </div>
         <div class="manage_body">
             <section class="manage_pane manage_pane_grid">
@@ -102,20 +106,24 @@ export function createManageGrid({
                     <span></span>
                 </div>
                 <div class="manage_grid" role="list"></div>
+                <div class="manage_scroll_sentinel" aria-hidden="true" hidden></div>
             </section>
             <aside class="manage_pane manage_pane_detail" aria-hidden="true"></aside>
         </div>
     `;
 
   const gridEl = el.querySelector(".manage_grid");
+  const paneGridEl = el.querySelector(".manage_pane_grid");
+  const sentinelEl = el.querySelector(".manage_scroll_sentinel");
   const emptyEl = el.querySelector(".manage_grid_empty");
   const toolbarEl = el.querySelector(".manage_toolbar");
+  const previewToolbarEl = el.querySelector(".manage_preview_toolbar");
   const detailEl = el.querySelector(".manage_pane_detail");
   const btnSelect = toolbarEl.querySelector('[data-manage-action="select"]');
   const btnCancelSelect = toolbarEl.querySelector(
     '[data-manage-action="cancel-select"]',
   );
-  const btnSettings = toolbarEl.querySelector(
+  const btnSettings = previewToolbarEl.querySelector(
     '[data-manage-action="settings"]',
   );
   const btnUpload = toolbarEl.querySelector('[data-manage-action="upload"]');
@@ -146,6 +154,52 @@ export function createManageGrid({
   /** Guards async collection-membership refreshes. */
   let collectionToken = 0;
 
+  // Thời gian chờ ổn định kích thước khung trước khi kiểm tra lại số thẻ hiển thị (ms).
+  const RESIZE_DEBOUNCE_MS = 120;
+  // Số hàng đệm thêm phía dưới viewport khi mở bảng hoặc khi cuộn tải thêm.
+  const BUFFER_ROWS = 2;
+
+  function getColumnCount() {
+    const w = window.innerWidth;
+    if (w <= 760) return 1;
+    if (w <= 1000) return 2;
+    if (w <= 1280) return 3;
+    return 4;
+  }
+
+  function computeInitialBatchSize() {
+    const cols = getColumnCount();
+    const gap = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rawWidth = paneGridEl.clientWidth;
+
+    const hPad = Math.max(24, vw * 0.035) * 2;
+    const contentWidth = Math.min(vw, 1800) - hPad;
+    const estimatedGridWidth =
+      cols === 1 ? contentWidth : (contentWidth - 24) * 0.7;
+
+    const availWidth =
+      rawWidth > 40 ? rawWidth - 24 : Math.max(320, estimatedGridWidth);
+    const rawHeight = paneGridEl.clientHeight;
+    const availHeight =
+      rawHeight > 200
+        ? Math.max(rawHeight - 14, vh - 190)
+        : Math.max(320, vh - 190);
+
+    const colWidth = (availWidth - gap * (cols - 1)) / cols;
+    const cardHeight = colWidth * (9 / 16) + 34;
+    const rows = Math.max(
+      1,
+      Math.floor((availHeight + gap) / (cardHeight + gap)) + BUFFER_ROWS,
+    );
+    return cols * rows;
+  }
+
+  let currentDisplayItems = [];
+  let renderedLimit = computeInitialBatchSize();
+  let resizeTimer = null;
+
   btnSelect.addEventListener("click", () => enterSelectMode());
   btnCancelSelect.addEventListener("click", () => exitSelectMode());
   btnSettings.addEventListener("click", () => onSettings?.());
@@ -153,6 +207,67 @@ export function createManageGrid({
   btnFetch.addEventListener("click", () => onFetch?.());
   btnAddSelected.addEventListener("click", () => addSelectedToCollection());
   btnDeleteSelected.addEventListener("click", () => deleteSelected());
+
+  function syncSentinel() {
+    sentinelEl.hidden =
+      gridEl.hidden || gridEl.children.length >= currentDisplayItems.length;
+  }
+
+  function appendNextBatch() {
+    const currentCount = gridEl.children.length;
+    if (currentCount >= currentDisplayItems.length) {
+      syncSentinel();
+      return;
+    }
+    const batchStep = getColumnCount() * 3;
+    const nextLimit = Math.min(
+      currentDisplayItems.length,
+      currentCount + batchStep,
+    );
+    renderedLimit = Math.max(renderedLimit, nextLimit);
+
+    const activeId = dataControl.activeCard?.id ?? null;
+    const slice = currentDisplayItems.slice(currentCount, nextLimit);
+    const frag = document.createDocumentFragment();
+    slice.forEach((card) => {
+      frag.appendChild(upsertCard(card, activeId));
+    });
+    gridEl.appendChild(frag);
+    if (isSelectMode) refreshMultiSelectionUI();
+    syncSentinel();
+  }
+
+  const scrollObserver =
+    typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver(
+          (entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+              appendNextBatch();
+            }
+          },
+          { root: paneGridEl, rootMargin: "300px 0px" },
+        )
+      : null;
+  scrollObserver?.observe(sentinelEl);
+
+  const resizeObserver =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          clearTimeout(resizeTimer);
+          resizeTimer = setTimeout(() => {
+            resizeTimer = null;
+            const minBatch = computeInitialBatchSize();
+            if (
+              renderedLimit < minBatch &&
+              gridEl.children.length < currentDisplayItems.length
+            ) {
+              renderedLimit = minBatch;
+              appendNextBatch();
+            }
+          }, RESIZE_DEBOUNCE_MS);
+        })
+      : null;
+  resizeObserver?.observe(paneGridEl);
 
   /** Disable the "get new image" verb while the store is fetching.
    *  The switcher's carousel button does the same; here the grid owns its own
@@ -189,14 +304,15 @@ export function createManageGrid({
     return [...items];
   }
 
-  /** True when the cards already drawn match the order computed for `items`. */
+  /** True when the cards already drawn match the current visible slice for `items`. */
   function gridMatchesItems() {
     const display = getGridItems(
       Array.isArray(dataControl.items) ? dataControl.items : [],
     );
+    const visibleCount = Math.min(display.length, renderedLimit);
     const nodes = gridEl.children;
-    if (nodes.length !== display.length) return false;
-    for (let i = 0; i < display.length; i++) {
+    if (nodes.length !== visibleCount) return false;
+    for (let i = 0; i < visibleCount; i++) {
       if (nodes[i]?.dataset?.id !== String(display[i].id)) return false;
     }
     return true;
@@ -286,6 +402,9 @@ export function createManageGrid({
       ? [...dataControl.items]
       : [];
     const displayItems = getGridItems(items);
+    currentDisplayItems = displayItems;
+    renderedLimit = Math.max(renderedLimit, computeInitialBatchSize());
+    const visibleItems = displayItems.slice(0, renderedLimit);
     const activeId = dataControl.activeCard?.id ?? null;
 
     // FLIP: remember where the still-visible cards sat before the rebuild, so
@@ -336,6 +455,7 @@ export function createManageGrid({
       syncEmptyCopy();
       emptyEl.hidden = false;
       gridEl.hidden = true;
+      syncSentinel();
       cardElsById.clear();
       gridEl.replaceChildren();
       gridHasPainted = true;
@@ -346,12 +466,13 @@ export function createManageGrid({
     emptyEl.hidden = true;
     gridEl.hidden = false;
 
-    // Drop DOM references for cards that left the list.
+    const visibleIds = new Set(visibleItems.map((card) => String(card.id)));
+    // Drop DOM references for cards that are not currently mounted.
     for (const id of cardElsById.keys()) {
-      if (!cardsById.has(id)) cardElsById.delete(id);
+      if (!visibleIds.has(id)) cardElsById.delete(id);
     }
 
-    const cardElements = displayItems.map((card) =>
+    const cardElements = visibleItems.map((card) =>
       upsertCard(card, activeId),
     );
     const currentChildren = gridEl.children;
@@ -363,6 +484,7 @@ export function createManageGrid({
     }
 
     if (useMotion) animateCards(cardElements, previousRects);
+    syncSentinel();
     gridHasPainted = true;
     if (isSelectMode) refreshMultiSelectionUI();
     renderDetail();
@@ -434,14 +556,7 @@ export function createManageGrid({
       }
     }
 
-    if (existing._wasActive !== isActive) {
-      existing._wasActive = isActive;
-      const btn = existing.querySelector(".bg_coll_set_btn");
-      if (btn) {
-        syncApplyButton(btn, isActive);
-        renderIcons(btn);
-      }
-    }
+    existing._wasActive = isActive;
 
     return existing;
   }
@@ -472,13 +587,6 @@ export function createManageGrid({
     thumbWrapper.className = "bg_coll_thumb_wrapper";
     thumbWrapper.appendChild(buildThumb(card));
 
-    /* Hover overlay: the apply action only. Everything else lives in the
-       detail pane on the right. */
-    const actions = document.createElement("div");
-    actions.className = "bg_coll_card_actions";
-    actions.append(buildApplyButton(cardEl, isActive));
-    thumbWrapper.appendChild(actions);
-
     /* Caption: check (when applied) + badge + resolution, size on the right. */
     const info = document.createElement("div");
     info.className = "bg_coll_info";
@@ -492,6 +600,11 @@ export function createManageGrid({
       const current = cardEl._card || card;
       if (isSelectMode) toggleMultiSelect(current.id);
       else selectCard(current.id);
+    });
+    cardEl.addEventListener("dblclick", () => {
+      if (isSelectMode) return;
+      const current = cardEl._card || card;
+      applyCard(current);
     });
     cardEl.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
@@ -568,63 +681,37 @@ export function createManageGrid({
     return box;
   }
 
-  /* ── Apply ("Set as wallpaper") ───────────────────────────────────────── */
+  /* ── Apply ("Set as wallpaper" on double-click) ───────────────────────── */
 
-  function buildApplyButton(cardEl, isActive) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn bg_coll_set_btn";
-    syncApplyButton(btn, isActive);
+  function applyCard(card) {
+    if (!card || String(dataControl.activeCard?.id) === String(card.id)) {
+      return;
+    }
 
-    // Always bound: a card can stop being the applied one later, and its button
-    // must work again without a full grid rebuild.
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const card = cardEl._card;
-      if (!card || String(dataControl.activeCard?.id) === String(card.id)) {
-        return;
-      }
-
-      try {
-        // Layer 2 owns the switch; the renderer listens for `card:hard`.
-        const targetIndex = dataControl.items.findIndex(
-          (item) => String(item.id) === String(card.id),
-        );
-        dataControl.setHardIndex(targetIndex);
-        // The carousel strip does not know about grid-driven switches; ask the
-        // owner to re-centre it on the card we just applied.
-        onApplied?.(targetIndex);
-        // Patch the two affected cards in place: rebuilding the strip here would
-        // replace the hovered overlay and restart its transition.
-        syncActiveCards(dataControl.activeCard?.id ?? null);
-        selectCard(card.id);
-      } catch (err) {
-        console.error("[ManageGrid] Failed to apply card:", err);
-        showNotification(
-          t("sp.api.collection.apply_error", "Lỗi khi áp dụng hình nền"),
-          "error",
-        );
-        syncActiveCards(dataControl.activeCard?.id ?? null);
-      }
-    });
-
-    return btn;
-  }
-
-  /** Paint one apply button for the given state (label, icon, enabled). */
-  function syncApplyButton(btn, isActive) {
-    const label = isActive
-      ? t("sp.api.collection.currentWallpaper", "Đã đặt")
-      : t("sp.api.collection.setWallpaper", "Đặt làm nền");
-
-    btn.innerHTML = `<i data-icon="${isActive ? "particleCheck" : "imageBadge"}"></i><span></span>`;
-    btn.querySelector("span").textContent = label;
-    btn.disabled = isActive;
+    try {
+      // Layer 2 owns the switch; the renderer listens for `card:hard`.
+      const targetIndex = dataControl.items.findIndex(
+        (item) => String(item.id) === String(card.id),
+      );
+      dataControl.setHardIndex(targetIndex);
+      // The carousel strip does not know about grid-driven switches; ask the
+      // owner to re-centre it on the card we just applied.
+      onApplied?.(targetIndex);
+      syncActiveCards(dataControl.activeCard?.id ?? null);
+      selectCard(card.id);
+    } catch (err) {
+      console.error("[ManageGrid] Failed to apply card:", err);
+      showNotification(
+        t("sp.api.collection.apply_error", "Lỗi khi áp dụng hình nền"),
+        "error",
+      );
+      syncActiveCards(dataControl.activeCard?.id ?? null);
+    }
   }
 
   /**
    * Move the applied state from the old card to the new one without rebuilding
-   * the grid, so the hovered overlay keeps its transition and focus.
+   * the grid.
    * @param {string|null} activeId
    */
   function syncActiveCards(activeId) {
@@ -647,13 +734,6 @@ export function createManageGrid({
           renderIcons(info);
         }
       }
-      if (wasActive !== isActive) {
-        const btn = cardEl.querySelector(".bg_coll_set_btn");
-        if (btn) {
-          syncApplyButton(btn, isActive);
-          renderIcons(btn);
-        }
-      }
     });
   }
 
@@ -672,6 +752,7 @@ export function createManageGrid({
     btnSelect.hidden = isSelectMode;
     btnCancelSelect.hidden = !isSelectMode;
     btnSettings.hidden = isSelectMode || !hasSettings;
+    previewToolbarEl.hidden = isSelectMode || !hasSettings;
     btnUpload.hidden = isSelectMode || !isCollection;
     btnFetch.hidden = isSelectMode || isCollection;
     btnDeleteSelected.hidden = !isSelectMode;
@@ -1235,6 +1316,21 @@ export function createManageGrid({
 
     const row = document.createElement("div");
     row.className = "manage_detail_actions";
+
+    const isActive =
+      dataControl.activeCard?.id != null &&
+      String(dataControl.activeCard.id) === String(card.id);
+    const applyBtn = document.createElement("button");
+    applyBtn.type = "button";
+    applyBtn.className = "btn manage_detail_action is-wide";
+    applyBtn.innerHTML = `<i data-icon="${isActive ? "particleCheck" : "imageBadge"}"></i><span></span>`;
+    applyBtn.querySelector("span").textContent = isActive
+      ? t("sp.api.collection.currentWallpaper", "Đã đặt")
+      : t("sp.api.collection.setWallpaper", "Đặt làm nền");
+    applyBtn.disabled = isActive;
+    applyBtn.addEventListener("click", () => applyCard(card));
+    row.appendChild(applyBtn);
+
     const isOdd = entries.length % 2 === 1;
 
     entries.forEach(({ action, resolved }, index) => {
@@ -1399,6 +1495,10 @@ export function createManageGrid({
     destroy() {
       // Unsubscribe only: the DOM must survive the panel's slide-out animation.
       // `performCloseSubmenu` clears `.submenu_body` once the motion is over.
+      clearTimeout(resizeTimer);
+      resizeTimer = null;
+      scrollObserver?.disconnect();
+      resizeObserver?.disconnect();
       effectUnsubs.forEach((unsub) => unsub());
       dataControl.off("card:added", onItemsChanged);
       dataControl.off("card:deleted", onItemsChanged);

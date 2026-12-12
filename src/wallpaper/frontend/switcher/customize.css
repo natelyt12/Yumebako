@@ -24,24 +24,6 @@
     overflow-y: auto;
   }
 
-  /* Reuses `.manage_detail_figure` for the exact look of the Manage grid's
-     detail preview; the block only stacks the "currently editing" label above
-     it and pins both against flex shrinking. */
-  .wallpaper_customize_preview_block {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex-shrink: 0;
-  }
-
-  .wallpaper_customize_preview_label {
-    font-size: 0.85rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    user-select: none;
-    padding-left: 2px;
-  }
-
   .wallpaper_customize_tabs {
     display: flex;
     flex-direction: column;
@@ -176,30 +158,12 @@
     opacity: 1;
   }
 
-  /* "Clear all customizations" — pinned under the tab column. Uses the same
-     danger treatment as `.btn[data-variant="danger"]` instead of flat glass. */
+  /* "Clear all customizations" — pinned under the tab column. */
   .wallpaper_customize_reset_all {
-    width: 100%;
     margin-top: auto;
     padding: 10px 14px;
-    border: 1px solid var(--color-danger-border);
-    border-radius: 10px;
-    background-color: var(--color-danger);
-    box-shadow: none;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    text-align: left;
-    color: #ffa0a0;
-    font-weight: 400;
     font-size: 0.92em;
-    cursor: pointer;
-    user-select: none;
     flex-shrink: 0;
-    transition:
-      background-color 0.2s var(--ease_out),
-      border-color 0.2s var(--ease_out),
-      color 0.2s var(--ease_out);
   }
 
   .wallpaper_customize_reset_all > svg,
@@ -208,22 +172,6 @@
     height: 17px;
     flex-shrink: 0;
     opacity: 0.9;
-  }
-
-  .wallpaper_customize_reset_all:hover {
-    color: #ffa0a0;
-    background-color: rgba(255, 85, 85, 0.25);
-    border-color: var(--color-danger-border);
-  }
-
-  .wallpaper_customize_reset_all:active {
-    background-color: var(--color-danger-act);
-    border-color: var(--color-danger-border);
-  }
-
-  .wallpaper_customize_reset_all:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
 
   /* Placeholder for sections still in development */

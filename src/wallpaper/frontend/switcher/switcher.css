@@ -126,9 +126,11 @@
     box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.25);
   }
 
-  /* Keep Manage clipped while the host shrinks back to its resting height */
+  /* Keep Manage clipped while the host shrinks back to its resting height,
+     and preserve the ambient shadow that `overflow: hidden` clips from ::before. */
   .wallpaper_switcher_inner.manage_closing {
     overflow: hidden !important;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.25);
   }
 
   /* 1. Main View: giữ chiều cao cố định theo `--switcher-inner-height` và neo đáy
@@ -234,11 +236,11 @@
     outline: none !important;
   }
 
-  /* Hold V also hides the "currently editing" thumbnail and its label, as well
-     as the carousel image strip when on the main carousel view, so only the
-     wallpaper itself remains. Layout stays put. */
-  .wallpaper_switcher_inner.wallpaper_preview_active
-    .wallpaper_customize_preview_block {
+  /* Hold V also hides the Manage grid + preview thumbnail and the carousel
+     image strip when on the main carousel view, so only the wallpaper itself
+     remains. Layout stays put. */
+  .wallpaper_switcher_inner.wallpaper_preview_active .manage_pane_grid,
+  .wallpaper_switcher_inner.wallpaper_preview_active .manage_detail_figure {
     visibility: hidden;
   }
 
