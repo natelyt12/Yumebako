@@ -117,33 +117,9 @@
 
   /* Icon-only compact control at the right end of the header. */
   .wallpaper_switcher_sidebar_close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     width: 28px;
     height: 28px;
-    flex-shrink: 0;
-    padding: 0;
-    border: none;
-    border-radius: 50px;
-    background: transparent;
-    color: var(--text-secondary);
-    transition:
-      background-color 0.2s var(--ease_out),
-      color 0.2s var(--ease_out),
-      transform 0.15s var(--smooth);
   }
-
-  .wallpaper_switcher_sidebar_close:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    color: var(--text-primary);
-  }
-
-  .wallpaper_switcher_sidebar_close:active {
-    background-color: rgba(255, 255, 255, 0.16);
-    transform: scale(0.92);
-  }
-
 
   .wallpaper_switcher_sidebar_close svg {
     width: 18px;

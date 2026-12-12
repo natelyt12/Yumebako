@@ -7,10 +7,12 @@
    2) The trailing action (submenu chevron, dropdown chevron or switch track) is
       rendered by JS from the `data-action` attribute — see `core/ui/button.js`.
       Never hand-write that markup in HTML.
-   3) Only two colour variants exist: the default glass and `data-variant="danger"`.
-   4) Bare `<button>` keeps the shared field chrome, so icon-only controls that
-      are intentionally outside this spec (slider steppers, floating action
-      buttons, transparent tabs…) stay unaffected.
+   3) Three colour variants exist: the default glass, `data-variant="danger"`,
+      and `data-variant="ghost"` (no background/border). Use `.btn.btn_icon` for
+      compact round icon-only buttons.
+   4) Bare `<button>` keeps the shared field chrome, so controls that are
+      intentionally outside this spec (slider steppers, transparent tabs…) stay
+      unaffected.
    ============================================================================ */
 
   /* Shared field chrome for bare buttons and the `.btn` component. */
@@ -38,11 +40,11 @@
   }
 
   /* Bar buttons (leading icon / body / trailing action) hug the left edge; plain
-   action buttons stay centered like the shared field chrome. */
-  .btn:has(> i[data-icon]:first-child),
-  .btn:has(> svg:first-child),
-  .btn:has(.btn_body),
-  .btn[data-action] {
+   action buttons and icon-only buttons stay centered. */
+  .btn:not(.btn_icon):has(> i[data-icon]:first-child),
+  .btn:not(.btn_icon):has(> svg:first-child),
+  .btn:not(.btn_icon):has(.btn_body),
+  .btn:not(.btn_icon)[data-action] {
     justify-content: flex-start;
     text-align: left;
   }
@@ -297,6 +299,36 @@
   .btn[data-variant="danger"]:active {
     background-color: var(--color-danger-act);
     border-color: var(--color-danger-border);
+  }
+
+  /* Ghost variant: transparent surface with subtle hover/active feedback. */
+  .btn[data-variant="ghost"] {
+    background-color: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .btn[data-variant="ghost"]:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    border-color: transparent;
+    color: var(--text-primary);
+  }
+
+  .btn[data-variant="ghost"]:active {
+    background-color: rgba(255, 255, 255, 0.16);
+    border-color: transparent;
+  }
+
+  /* Icon-only button modifier (combine with default glass or data-variant="ghost"). */
+  .btn.btn_icon {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    gap: 0;
+    flex-shrink: 0;
+    color: var(--text-secondary);
   }
 
   a {

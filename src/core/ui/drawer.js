@@ -71,7 +71,7 @@ export class Drawer {
       this.drawerEl.innerHTML = `
         <div class="ui_drawer_header">
           <span class="ui_drawer_title"></span>
-          <button type="button" class="ui_drawer_close">
+          <button type="button" class="btn btn_icon ui_drawer_close" data-variant="ghost">
             <i data-icon="close"></i>
           </button>
         </div>

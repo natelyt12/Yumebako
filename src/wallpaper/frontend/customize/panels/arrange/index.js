@@ -68,7 +68,7 @@ export function openPositionEditorPopup(options = {}) {
     <div class="hud_actions">
       <div class="hud_actions_row">
         <button type="button" class="btn flex_1" id="hud_btn_reset">${t("bg_editor.btn_reset")}</button>
-        <button type="button" class="btn btn_primary flex_1" id="hud_btn_apply">${t("bg_editor.btn_apply")}</button>
+        <button type="button" class="btn flex_1" id="hud_btn_apply">${t("bg_editor.btn_apply")}</button>
       </div>
     </div>
   `;

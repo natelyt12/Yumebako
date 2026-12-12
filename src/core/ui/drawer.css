@@ -142,38 +142,6 @@
     text-overflow: ellipsis;
   }
 
-  /* Close Button — round, borderless icon button (same affordance as the
-     submenu close). */
-  .ui_drawer_close {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    padding: 0;
-    border-radius: 50%;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition:
-      background-color 0.2s var(--ease_out),
-      color 0.2s var(--ease_out),
-      transform 0.15s var(--smooth);
-    flex-shrink: 0;
-  }
-
-  .ui_drawer_close:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    color: var(--text-primary);
-  }
-
-  .ui_drawer_close:active {
-    background-color: rgba(255, 255, 255, 0.16);
-    transform: scale(0.92);
-  }
-
   .ui_drawer_close svg {
     width: 20px;
     height: 20px;
