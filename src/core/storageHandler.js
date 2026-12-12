@@ -224,7 +224,7 @@ const defaultSettings = {
     rgbShift: 0,
     mode: "cover",
   },
-  // Standalone Wallpaper Switcher (Alt + W) browsing state.
+  // Standalone Wallpaper Switcher (Alt + X) browsing state.
   // The tab actually opened is the one owning the current desktop wallpaper.
   // See src/wallpaper/backend/sources/registry.js for tab resolution logic.
   wallpaperSwitcher: {
