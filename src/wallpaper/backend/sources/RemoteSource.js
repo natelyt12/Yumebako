@@ -57,7 +57,7 @@ export class RemoteSource extends BaseSource {
   // Số lượng ảnh gốc tối đa giữ sẵn trong RAM cache để đổi/tải nhanh.
   static maxCachedBlobs = 6;
   // Số thẻ tối đa giữ trong cửa sổ lịch sử của nguồn ảnh online.
-  static maxCards = 20;
+  static maxCards = 30;
 
   constructor() {
     super();
