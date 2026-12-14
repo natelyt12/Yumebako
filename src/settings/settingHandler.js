@@ -54,7 +54,11 @@ export async function initSettingsLauncher() {
     document
       .getElementById("settings_wallpaper_btn")
       ?.addEventListener("click", () => {
-        window.wallpaperSwitcher?.open?.();
+        if (window.openWallpaperSwitcher) {
+          window.openWallpaperSwitcher();
+        } else {
+          window.wallpaperSwitcher?.open?.();
+        }
       });
 
     // --- 3. INIT FEATURES ---

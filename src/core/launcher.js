@@ -3,17 +3,39 @@ import { getSettings } from "./storageHandler.js";
 import {
   applyWallpaperFilters,
   applyWallpaperPosition,
-  wallpaperSwitcher,
   dataControl,
   scheduleMediaGC,
   wallpaperRenderer,
-} from "../wallpaper/index.js";
+} from "../wallpaper/backend/index.js";
+import "../wallpaper/frontend/wallpaper.css";
 import { initWidget } from "../widgets/handler.js";
 import { initAppUtils } from "../settings/system/apputils.js";
 import { renderIcons } from "./icon.js";
 import { initButtons } from "./ui/button.js";
 
 let settingsLoaded = false;
+let switcherPromise = null;
+
+/**
+ * Dynamically loads and initializes the Wallpaper Switcher on first open.
+ */
+async function loadWallpaperSwitcher() {
+  if (!switcherPromise) {
+    switcherPromise = (async () => {
+      const { wallpaperSwitcher } =
+        await import("../wallpaper/frontend/index.js");
+      window.wallpaperSwitcher = wallpaperSwitcher;
+      await wallpaperSwitcher.init();
+      return wallpaperSwitcher;
+    })();
+  }
+  return switcherPromise;
+}
+
+window.openWallpaperSwitcher = async () => {
+  const sw = await loadWallpaperSwitcher();
+  sw.open();
+};
 
 /**
  * Dynamically loads and initializes the settings panel and its dependencies.
@@ -80,27 +102,38 @@ export async function start() {
   // Ch? c? DataControl v? i18n s?n s?ng tr??c khi d?ng Switcher (T?ng 1)
   await Promise.all([dataControlPromise, widgetPromise]);
 
-  // 4. Kh?i t?o Wallpaper Switcher (T?ng 1)
-  window.wallpaperSwitcher = wallpaperSwitcher;
-  await wallpaperSwitcher.init();
+  // 4. Register Lazy Loading Wallpaper Switcher listeners
+  const wallpaperToggleBtn = document.getElementById("wallpaper_toggle_btn");
+  if (wallpaperToggleBtn) {
+    wallpaperToggleBtn.addEventListener("click", async () => {
+      const alreadyLoaded = Boolean(window.wallpaperSwitcher);
+      const sw = await loadWallpaperSwitcher();
+      if (!alreadyLoaded) sw.open();
+    });
+  }
 
   // 5. Register Lazy Loading settings listeners
   const toggleBtn = document.getElementById("setting_toggle_btn");
   if (toggleBtn) {
     toggleBtn.addEventListener("click", () => {
-      wallpaperSwitcher.close();
+      window.wallpaperSwitcher?.close();
       loadSettingsPanel();
     });
   }
 
   // 6. Register global shortcuts Alt+C (Settings) and Alt+X (Wallpaper Switcher)
-  document.addEventListener("keydown", (e) => {
+  document.addEventListener("keydown", async (e) => {
     if (e.altKey && e.code === "KeyX") {
       e.preventDefault();
+      if (!window.wallpaperSwitcher) {
+        const sw = await loadWallpaperSwitcher();
+        sw.open();
+        return;
+      }
       // While the manage/customize submenu is open, Alt+X must not tear the
       // carousel down: Esc (or the submenu's close button) backs out first.
-      if (wallpaperSwitcher.hasActiveSubmenu()) return;
-      wallpaperSwitcher.toggle();
+      if (window.wallpaperSwitcher.hasActiveSubmenu()) return;
+      window.wallpaperSwitcher.toggle();
       return;
     }
 
