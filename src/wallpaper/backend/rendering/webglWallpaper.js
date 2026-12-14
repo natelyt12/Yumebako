@@ -19,6 +19,12 @@ const BLOOM_DOWNSCALE = 0.25;
 // Số lần lặp Gaussian blur 2 chiều (H + V) cho lớp Bloom.
 const BLOOM_BLUR_PASSES = 3;
 
+// Tỉ lệ mở rộng dự phòng của canvas (1.05 = 105%, tạo viền 2.5% mỗi cạnh cho hiệu ứng Hall liên tục).
+const DEFAULT_OVERSCAN = 1.05;
+
+// Độ mờ tối đa (px CSS) ở mép ngoài cùng phần Hall, tăng dần dạng gradient từ 0 tại biên ảnh gốc.
+const HALL_EDGE_BLUR_PX = 10;
+
 const VS_QUAD = `#version 300 es
 in vec2 a_pos;
 out vec2 v_uv;
@@ -73,6 +79,8 @@ uniform sampler2D u_currBloom;
 uniform sampler2D u_prevBloom;
 
 uniform vec2 u_res;
+uniform vec2 u_overscan;
+uniform float u_edgeBlurPx;
 uniform vec2 u_currRes;
 uniform vec2 u_prevRes;
 uniform vec4 u_currPos; // x (0..1), y (0..1), zoom, isContain (0 or 1)
@@ -85,6 +93,18 @@ uniform vec4 u_prevGrade; // brightness, contrast, saturate, bloomAmt
 uniform float u_prevRgbShiftPx;
 
 out vec4 fragColor;
+
+vec2 computeCoverFitScale(vec2 texRes) {
+  float viewAspect = u_res.x / max(1.0, u_res.y);
+  float texAspect = texRes.x / max(1.0, texRes.y);
+  vec2 fitScale = vec2(1.0);
+  if (viewAspect > texAspect) {
+    fitScale.y = texAspect / viewAspect;
+  } else {
+    fitScale.x = viewAspect / texAspect;
+  }
+  return fitScale;
+}
 
 vec2 computeMediaUv(vec2 uv, vec2 texRes, vec4 pos) {
   float viewAspect = u_res.x / max(1.0, u_res.y);
@@ -102,15 +122,56 @@ vec2 computeMediaUv(vec2 uv, vec2 texRes, vec4 pos) {
   }
 
   // Cover mode: matches background-position: x% y% + transform-origin: x% y% + scale(zoom)
-  vec2 fitScale = vec2(1.0);
-  if (viewAspect > texAspect) {
-    fitScale.y = texAspect / viewAspect;
-  } else {
-    fitScale.x = viewAspect / texAspect;
-  }
+  vec2 fitScale = computeCoverFitScale(texRes);
   vec2 anchor = pos.xy;
   float zoom = max(1.0, pos.z);
   return ((uv - anchor) / zoom) * fitScale + anchor;
+}
+
+vec2 mirrorUv(vec2 uv) {
+  return 1.0 - abs(mod(uv, 2.0) - 1.0);
+}
+
+// Continuous radial Hall projection (limit as layer count -> infinity) so there are
+// zero stepped banding stripes across the overscan border.
+vec2 computeHallUv(vec2 muv, float maxOverscan, out float edgeT) {
+  vec2 p = muv - 0.5;
+  float d = max(abs(p.x), abs(p.y));
+  if (d <= 0.5) {
+    edgeT = 0.0;
+    return muv;
+  }
+
+  float maxBleed = max(0.0001, (maxOverscan - 1.0) * 0.5);
+  edgeT = clamp((d - 0.5) / maxBleed, 0.0, 1.0);
+  return clamp(p / (2.0 * d) + 0.5, 0.0, 1.0);
+}
+
+vec3 sampleWithRgbShift(sampler2D tex, vec2 uv, float dx, bool useMirror) {
+  vec2 baseUv = useMirror ? mirrorUv(uv) : clamp(uv, 0.0, 1.0);
+  if (dx <= 0.0) {
+    return texture(tex, baseUv).rgb;
+  }
+  vec2 rUv = useMirror ? mirrorUv(vec2(uv.x + dx, uv.y)) : clamp(vec2(uv.x + dx, uv.y), 0.0, 1.0);
+  vec2 bUv = useMirror ? mirrorUv(vec2(uv.x - dx, uv.y)) : clamp(vec2(uv.x - dx, uv.y), 0.0, 1.0);
+  float r = texture(tex, rUv).r;
+  float g = texture(tex, baseUv).g;
+  float b = texture(tex, bUv).b;
+  return vec3(r, g, b);
+}
+
+// 7-tap 1D Gaussian linear blur oriented perpendicular to the radial Hall ray,
+// keeping edges and corners continuous with minimal GPU cost (7 fetches vs 20+ for 2D disk).
+vec3 sampleBlurredEdge(sampler2D tex, vec2 uv, vec2 radiusUv, vec2 dir, float dx) {
+  vec2 stepUv = dir * radiusUv;
+  vec3 acc = sampleWithRgbShift(tex, uv, dx, true) * 0.227027;
+  acc += sampleWithRgbShift(tex, uv + stepUv * 0.35, dx, true) * 0.1945946;
+  acc += sampleWithRgbShift(tex, uv - stepUv * 0.35, dx, true) * 0.1945946;
+  acc += sampleWithRgbShift(tex, uv + stepUv * 0.68, dx, true) * 0.1216216;
+  acc += sampleWithRgbShift(tex, uv - stepUv * 0.68, dx, true) * 0.1216216;
+  acc += sampleWithRgbShift(tex, uv + stepUv, dx, true) * 0.0702703;
+  acc += sampleWithRgbShift(tex, uv - stepUv, dx, true) * 0.0702703;
+  return acc;
 }
 
 vec4 sampleLayer(
@@ -122,20 +183,30 @@ vec4 sampleLayer(
   float rgbShiftPx,
   vec2 screenUv
 ) {
+  bool isContain = pos.w > 0.5;
   vec2 muv = computeMediaUv(screenUv, texRes, pos);
-  if (muv.x < 0.0 || muv.x > 1.0 || muv.y < 0.0 || muv.y > 1.0) {
+  if (isContain && (muv.x < 0.0 || muv.x > 1.0 || muv.y < 0.0 || muv.y > 1.0)) {
     return vec4(0.0);
   }
 
+  float edgeT = 0.0;
+  vec2 sampleUv = isContain
+    ? muv
+    : computeHallUv(muv, max(u_overscan.x, u_overscan.y), edgeT);
+
+  float dx = rgbShiftPx > 0.01 ? (rgbShiftPx / max(1.0, u_res.x)) : 0.0;
+  float blurPx = edgeT * u_edgeBlurPx;
+
   vec3 base;
-  if (rgbShiftPx > 0.01) {
-    float dx = rgbShiftPx / max(1.0, u_res.x);
-    float r = texture(tex, vec2(clamp(muv.x + dx, 0.0, 1.0), muv.y)).r;
-    float g = texture(tex, muv).g;
-    float b = texture(tex, vec2(clamp(muv.x - dx, 0.0, 1.0), muv.y)).b;
-    base = vec3(r, g, b);
+  if (!isContain && blurPx > 0.1) {
+    vec2 fitScale = computeCoverFitScale(texRes);
+    float zoom = max(1.0, pos.z);
+    vec2 radiusUv = (vec2(blurPx) / max(vec2(1.0), u_res)) * (fitScale / zoom);
+    vec2 p = muv - 0.5;
+    vec2 tangentDir = normalize(vec2(-p.y, p.x));
+    base = sampleBlurredEdge(tex, sampleUv, radiusUv, tangentDir, dx);
   } else {
-    base = texture(tex, muv).rgb;
+    base = sampleWithRgbShift(tex, sampleUv, dx, false);
   }
 
   base *= grade.x;
@@ -144,7 +215,7 @@ vec4 sampleLayer(
   base = clamp(mix(vec3(lum), base, grade.z), 0.0, 1.0);
 
   if (grade.w > 0.001) {
-    vec3 bl = clamp(texture(bloomTex, muv).rgb * (grade.w * 0.8), 0.0, 0.85);
+    vec3 bl = clamp(texture(bloomTex, sampleUv).rgb * (grade.w * 0.8), 0.0, 0.85);
     base = 1.0 - (1.0 - base) * (1.0 - bl);
   }
 
@@ -153,8 +224,11 @@ vec4 sampleLayer(
 
 void main() {
   vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+  // Map overscanned canvas UV back to viewport-normalized space so [0..1] stays 1:1 with the screen
+  // while the outer bleed region renders stepped enlarged Hall layers behind the original frame.
+  vec2 screenUv = (uv - 0.5) * u_overscan + 0.5;
   vec4 curr = sampleLayer(
-    u_currTex, u_currBloom, u_currRes, u_currPos, u_currGrade, u_currRgbShiftPx, uv
+    u_currTex, u_currBloom, u_currRes, u_currPos, u_currGrade, u_currRgbShiftPx, screenUv
   );
 
   if (u_mix >= 0.999) {
@@ -163,7 +237,7 @@ void main() {
   }
 
   vec4 prev = sampleLayer(
-    u_prevTex, u_prevBloom, u_prevRes, u_prevPos, u_prevGrade, u_prevRgbShiftPx, uv
+    u_prevTex, u_prevBloom, u_prevRes, u_prevPos, u_prevGrade, u_prevRgbShiftPx, screenUv
   );
   fragColor = mix(prev, curr, u_mix);
 }`;
@@ -230,6 +304,11 @@ export class WebGLWallpaper {
 
     this.gl = gl;
     this.isSupported = true;
+    const maxVp = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const maxVpDim =
+      maxVp && maxVp.length >= 2 ? Math.min(maxVp[0], maxVp[1]) : 8192;
+    this._maxCanvasDim = Math.max(2048, Math.min(maxVpDim || 8192, maxTex || 8192));
     this._buildPrograms();
     this._buildGeometry();
     this._buildTexturesAndFbos();
@@ -280,6 +359,8 @@ export class WebGLWallpaper {
       "u_currBloom",
       "u_prevBloom",
       "u_res",
+      "u_overscan",
+      "u_edgeBlurPx",
       "u_currRes",
       "u_prevRes",
       "u_currPos",
@@ -642,8 +723,34 @@ export class WebGLWallpaper {
     const gl = this.gl;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round((this.canvas.clientWidth || window.innerWidth) * dpr));
-    const h = Math.max(1, Math.round((this.canvas.clientHeight || window.innerHeight) * dpr));
+    const viewCssW = Math.max(
+      1,
+      this.canvas.parentElement?.clientWidth || window.innerWidth || 1,
+    );
+    const viewCssH = Math.max(
+      1,
+      this.canvas.parentElement?.clientHeight || window.innerHeight || 1,
+    );
+    const canvasCssW = Math.max(
+      1,
+      this.canvas.clientWidth || Math.round(viewCssW * DEFAULT_OVERSCAN),
+    );
+    const canvasCssH = Math.max(
+      1,
+      this.canvas.clientHeight || Math.round(viewCssH * DEFAULT_OVERSCAN),
+    );
+    const overscanX = Math.max(1, canvasCssW / viewCssW);
+    const overscanY = Math.max(1, canvasCssH / viewCssH);
+
+    // Keep the overscanned backing store inside GPU viewport/texture limits.
+    const rawW = Math.max(1, Math.round(canvasCssW * dpr));
+    const rawH = Math.max(1, Math.round(canvasCssH * dpr));
+    const maxDim = this._maxCanvasDim || 8192;
+    const dimScale = Math.min(1, maxDim / Math.max(rawW, rawH));
+    const w = Math.max(1, Math.round(rawW * dimScale));
+    const h = Math.max(1, Math.round(rawH * dimScale));
+    const viewW = Math.max(1, Math.round(viewCssW * dpr * dimScale));
+    const viewH = Math.max(1, Math.round(viewCssH * dpr * dimScale));
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
       this.canvas.height = h;
@@ -689,7 +796,9 @@ export class WebGLWallpaper {
     gl.bindTexture(gl.TEXTURE_2D, this.prevBloom.tex);
     gl.uniform1i(u.u_prevBloom, 3);
 
-    gl.uniform2f(u.u_res, w, h);
+    gl.uniform2f(u.u_res, viewW, viewH);
+    gl.uniform2f(u.u_overscan, overscanX, overscanY);
+    gl.uniform1f(u.u_edgeBlurPx, HALL_EDGE_BLUR_PX * dpr * dimScale);
     gl.uniform2f(u.u_currRes, this.currRes[0], this.currRes[1]);
     gl.uniform2f(u.u_prevRes, this.prevRes[0], this.prevRes[1]);
     gl.uniform4f(
@@ -715,7 +824,7 @@ export class WebGLWallpaper {
       this.filterState.saturate,
       this.filterState.bloom / 100,
     );
-    gl.uniform1f(u.u_currRgbShiftPx, this.filterState.rgbShift * dpr);
+    gl.uniform1f(u.u_currRgbShiftPx, this.filterState.rgbShift * dpr * dimScale);
     gl.uniform4f(
       u.u_prevGrade,
       this.prevFilterState.brightness,
@@ -723,7 +832,7 @@ export class WebGLWallpaper {
       this.prevFilterState.saturate,
       this.prevFilterState.bloom / 100,
     );
-    gl.uniform1f(u.u_prevRgbShiftPx, this.prevFilterState.rgbShift * dpr);
+    gl.uniform1f(u.u_prevRgbShiftPx, this.prevFilterState.rgbShift * dpr * dimScale);
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

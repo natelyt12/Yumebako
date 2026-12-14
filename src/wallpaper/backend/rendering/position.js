@@ -88,12 +88,16 @@ function getActiveLayerElement() {
  */
 export function getActiveMediaMetrics() {
   const layer = getActiveLayerElement();
+  // `#wallpaper_canvas` is overscanned beyond the viewport for mirrored bleed,
+  // so measure its viewport container (`.wavy`) instead of the expanded canvas box.
+  const viewportEl =
+    layer?.id === "wallpaper_canvas" ? layer.parentElement : layer;
   const width =
-    layer?.clientWidth ||
+    viewportEl?.clientWidth ||
     (typeof window !== "undefined" ? window.innerWidth : 0) ||
     1;
   const height =
-    layer?.clientHeight ||
+    viewportEl?.clientHeight ||
     (typeof window !== "undefined" ? window.innerHeight : 0) ||
     1;
   const isVideo = layer

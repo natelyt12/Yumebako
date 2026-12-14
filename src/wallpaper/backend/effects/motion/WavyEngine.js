@@ -41,28 +41,25 @@ function createWavyController(element, initialConfig = null) {
     ...(initialConfig || {}),
     motions: cloneData(initialConfig?.motions ?? DEFAULT_CONFIG.motions),
   };
-  const TOGGLE_TRANSITION_MS = 800;
+  // Tốc độ làm mượt khi bật/tắt wavy, parallax hoặc đổi mức scale (đơn vị 1/giây, khớp nhịp crossfade ~500ms).
+  const TRANSITION_SMOOTH_SPEED = 7;
+
+  const getConfiguredScale = () => {
+    const value = Number(config.scale);
+    return Number.isFinite(value) ? value : DEFAULT_CONFIG.scale;
+  };
 
   let animationId = null;
   let lastTimestamp = null;
   let isActive = false;
-  let hasStopped = false;
-  let needsEntryBlend = false;
-  let entryElapsedMs = 0;
-  let stopTransitionTimer = null;
-  let stopTransitionHandler = null;
-
-  function clearStopTransition() {
-    if (stopTransitionTimer) {
-      clearTimeout(stopTransitionTimer);
-      stopTransitionTimer = null;
-    }
-    if (stopTransitionHandler) {
-      element.removeEventListener("transitionend", stopTransitionHandler);
-      stopTransitionHandler = null;
-    }
-    element.style.transition = "";
-  }
+  let isSettling = false;
+  let hasInitialized = false;
+  let wavyWeight = 0;
+  let parallaxWeight = 0;
+  let lastMotionX = 0;
+  let lastMotionY = 0;
+  let lastMotionRot = 0;
+  let displayedScale = getConfiguredScale();
 
   // Motion sampler (see MotionEngine.js). Rebuilt only when the motion type or
   // the seed changes; plain parameter edits are swapped in place so the
@@ -129,63 +126,84 @@ function createWavyController(element, initialConfig = null) {
     if (!(dt > 0)) dt = 0; // guard against NaN / clock going backwards
     if (dt > 0.05) dt = 0.05; // clamp after tab switches to keep the integrator stable
 
-    const isWavyOn = config.enabled !== false;
-    const isParallaxOn = config.parallaxEnabled === true;
+    const isWavyOn = isActive && config.enabled !== false;
+    const isParallaxOn = isActive && config.parallaxEnabled === true;
+    const smoothAlpha = 1 - Math.exp(-TRANSITION_SMOOTH_SPEED * dt);
+
+    const targetWavyWeight = isWavyOn ? 1 : 0;
+    wavyWeight =
+      Math.abs(targetWavyWeight - wavyWeight) < 0.001
+        ? targetWavyWeight
+        : wavyWeight + (targetWavyWeight - wavyWeight) * smoothAlpha;
+
+    const targetParallaxWeight = isParallaxOn ? 1 : 0;
+    parallaxWeight =
+      Math.abs(targetParallaxWeight - parallaxWeight) < 0.001
+        ? targetParallaxWeight
+        : parallaxWeight + (targetParallaxWeight - parallaxWeight) * smoothAlpha;
 
     if (isParallaxOn) {
       const inertia =
         config.parallaxInertia !== undefined ? config.parallaxInertia : 0.025;
       mouseX += (targetMouseX - mouseX) * inertia;
       mouseY += (targetMouseY - mouseY) * inertia;
-    } else {
+    } else if (parallaxWeight <= 0) {
       mouseX = 0;
       mouseY = 0;
     }
 
-    let x = 0;
-    let y = 0;
-    let rot = 0;
     if (isWavyOn) {
       ensureSampler();
       const motion = sampler.update(dt);
-      x = motion.x;
-      y = motion.y;
-      rot = motion.rot;
+      lastMotionX = motion.x;
+      lastMotionY = motion.y;
+      lastMotionRot = motion.rot;
+    } else if (wavyWeight <= 0) {
+      lastMotionX = 0;
+      lastMotionY = 0;
+      lastMotionRot = 0;
     }
 
     // Dynamic Wallpaper Mouse Parallax Shift
-    const parallaxAmp = isParallaxOn
-      ? config.parallaxAmplitude !== undefined
-        ? config.parallaxAmplitude
-        : -15
-      : 0;
-    const parallaxX = mouseX * parallaxAmp;
-    const parallaxY = mouseY * (parallaxAmp * 0.65);
+    const parallaxAmp =
+      config.parallaxAmplitude !== undefined ? config.parallaxAmplitude : -15;
+    const parallaxX = mouseX * parallaxAmp * parallaxWeight;
+    const parallaxY = mouseY * (parallaxAmp * 0.65) * parallaxWeight;
 
-    let blend = 1;
-    if (needsEntryBlend) {
-      // Advance by clamped frame delta so a heavy image upload never skips the start of the ease.
-      entryElapsedMs += Math.min(dt, 0.033) * 1000;
-      const progress = Math.min(1, entryElapsedMs / TOGGLE_TRANSITION_MS);
-      blend = progress >= 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-      if (progress >= 1) {
-        needsEntryBlend = false;
-      }
+    const totalX = lastMotionX * wavyWeight + parallaxX;
+    const totalY = lastMotionY * wavyWeight + parallaxY;
+    const currentRot = lastMotionRot * wavyWeight;
+
+    const targetScale = isWavyOn || isParallaxOn ? getConfiguredScale() : 1;
+    const scaleDiff = targetScale - displayedScale;
+    displayedScale =
+      Math.abs(scaleDiff) < 0.0002
+        ? targetScale
+        : displayedScale + scaleDiff * smoothAlpha;
+
+    if (
+      !isActive &&
+      wavyWeight <= 0 &&
+      parallaxWeight <= 0 &&
+      Math.abs(displayedScale - 1) < 0.0002
+    ) {
+      displayedScale = 1;
+      isSettling = false;
+      animationId = null;
+      element.style.transform = "translate(-50%, -50%) rotate(0deg) scale(1)";
+      return;
     }
-
-    const totalX = (x + parallaxX) * blend;
-    const totalY = (y + parallaxY) * blend;
-    const currentRot = rot * blend;
-    const currentScale = 1 + (config.scale - 1) * blend;
 
     element.style.transform = `
             translate(calc(-50% + ${totalX}px), calc(-50% + ${totalY}px)) 
             rotate(${currentRot}deg) 
-            scale(${currentScale})
+            scale(${displayedScale})
         `;
 
-    if (isActive) {
+    if (isActive || isSettling) {
       animationId = requestAnimationFrame(animate);
+    } else {
+      animationId = null;
     }
   }
 
@@ -194,49 +212,64 @@ function createWavyController(element, initialConfig = null) {
       syncPointerListener();
       return;
     }
-    clearStopTransition();
     isActive = true;
+    isSettling = false;
     syncPointerListener();
     lastTimestamp = null;
-    needsEntryBlend = hasStopped;
-    entryElapsedMs = 0;
-    hasStopped = false;
-    if (sampler) sampler.reset();
-    animationId = requestAnimationFrame(animate);
+
+    if (!hasInitialized) {
+      hasInitialized = true;
+      wavyWeight = config.enabled !== false ? 1 : 0;
+      parallaxWeight = config.parallaxEnabled === true ? 1 : 0;
+      displayedScale = getConfiguredScale();
+    } else if (wavyWeight <= 0 && sampler) {
+      sampler.reset();
+    }
+
+    if (!animationId) {
+      animationId = requestAnimationFrame(animate);
+    }
   }
 
   function stop(resetPosition = true) {
     const wasActive = isActive;
     isActive = false;
     syncPointerListener();
-    hasStopped = true;
-    needsEntryBlend = false;
-    entryElapsedMs = 0;
-    if (animationId) {
-      cancelAnimationFrame(animationId);
-      animationId = null;
-    }
-    if (!wasActive) {
-      if (resetPosition && !stopTransitionTimer) {
-        element.style.transform = "translate(-50%, -50%) scale(1) rotate(0deg)";
+
+    if (!hasInitialized) {
+      hasInitialized = true;
+      wavyWeight = 0;
+      parallaxWeight = 0;
+      displayedScale = 1;
+      isSettling = false;
+      if (resetPosition) {
+        element.style.transform = "translate(-50%, -50%) rotate(0deg) scale(1)";
       }
       return;
     }
-    clearStopTransition();
-    if (resetPosition) {
-      element.style.transition = `transform ${TOGGLE_TRANSITION_MS}ms var(--expo_out, cubic-bezier(0.16, 1, 0.3, 1))`;
-      void element.offsetWidth;
-      stopTransitionHandler = (event) => {
-        if (event.target === element && event.propertyName === "transform") {
-          clearStopTransition();
-        }
-      };
-      element.addEventListener("transitionend", stopTransitionHandler);
-      stopTransitionTimer = setTimeout(
-        clearStopTransition,
-        TOGGLE_TRANSITION_MS + 60,
-      );
-      element.style.transform = "translate(-50%, -50%) scale(1) rotate(0deg)";
+
+    if (!resetPosition) {
+      isSettling = false;
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+      }
+      return;
+    }
+
+    if (!wasActive && !animationId) {
+      wavyWeight = 0;
+      parallaxWeight = 0;
+      displayedScale = 1;
+      element.style.transform = "translate(-50%, -50%) rotate(0deg) scale(1)";
+      return;
+    }
+
+    // Keep the rAF loop running briefly so active motion/parallax/scale ease back to neutral smoothly.
+    isSettling = true;
+    if (!animationId) {
+      lastTimestamp = null;
+      animationId = requestAnimationFrame(animate);
     }
   }
 

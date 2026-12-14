@@ -8,10 +8,12 @@
 
   .wallpaper_canvas {
     position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+    top: 50%;
+    left: 50%;
+    /* Overscan 105% (2.5% bleed per edge) so WebGL2 edge extension covers subtle wavy/parallax motion tightly. */
+    width: 105%;
+    height: 105%;
+    transform: translate(-50%, -50%);
     display: block;
   }
 
@@ -22,7 +24,7 @@
     transform: translate(-50%, -50%);
     width: 100%;
     height: 100vh;
-    will-change: transfrom;
+    will-change: transform;
   }
 
   .wallpaper_effect_container {
