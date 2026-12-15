@@ -18,16 +18,16 @@ import { evaluateMathExpression } from "./calculator.js";
 
 const OVERFLOW_X = 0;
 const OVERFLOW_Y = 32;
-const REST_PAD_X = 44;
-const FOCUS_PAD_X = 56;
-const INNER_PAD_RIGHT = 20;
-const REEL_ITEM_H = 36;
+const REST_PAD_X = 48;
+const FOCUS_PAD_X = 60;
+const INNER_PAD_RIGHT = 22;
+const REEL_ITEM_H = 42;
 const FONT =
-  '400 15px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
+  '400 16px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
 const FONT_PREFIX =
-  '500 15px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
+  '500 16px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
 const FONT_MATH =
-  '400 16px "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", "Google Sans", serif';
+  '400 17px "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", "Google Sans", serif';
 
 const FADE_IN_DURATION = 220;
 const FALL_OUT_DURATION = 240;
@@ -176,16 +176,13 @@ export function startSearchWidget() {
     const lo = Math.floor(clamped);
     const hi = Math.min(reelItems.length - 1, lo + 1);
     const frac = clamped - lo;
-    const loCenter = reelItems[lo].offsetTop + reelItems[lo].offsetHeight / 2;
-    const hiCenter = reelItems[hi].offsetTop + reelItems[hi].offsetHeight / 2;
+    const trackTop = trackEl.getBoundingClientRect().top;
+    const loRect = reelItems[lo].getBoundingClientRect();
+    const hiRect = reelItems[hi].getBoundingClientRect();
+    const loCenter = loRect.top - trackTop + loRect.height / 2;
+    const hiCenter = hiRect.top - trackTop + hiRect.height / 2;
     const centerY = loCenter + (hiCenter - loCenter) * frac;
     trackEl.style.transform = `translateY(${(-centerY).toFixed(2)}px)`;
-
-    reelItems.forEach((el, idx) => {
-      const dist = Math.abs(idx - clamped);
-      const opacity = Math.max(0.45, 1 - dist * 0.11);
-      el.style.opacity = opacity.toFixed(2);
-    });
   }
 
   function renderReelDivider(labelKey) {
@@ -1283,9 +1280,9 @@ export function startSearchWidget() {
       ctx.beginPath();
       ctx.roundRect(
         textOriginX + selVisualStartX,
-        centerY - 12,
+        centerY - 13,
         selVisualEndX - selVisualStartX,
-        24,
+        26,
         6,
       );
       ctx.fill();
@@ -1496,9 +1493,9 @@ export function startSearchWidget() {
       ctx.beginPath();
       ctx.roundRect(
         cx - CARET_WIDTH / 2,
-        centerY - 11,
+        centerY - 12,
         CARET_WIDTH,
-        22,
+        24,
         CARET_RADIUS,
       );
       ctx.fill();

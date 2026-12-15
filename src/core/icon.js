@@ -43,17 +43,18 @@ import dragHandleIcon from "@phosphor-icons/core/assets/regular/dots-six-vertica
 import magnifyingGlassIcon from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
 import calculatorIcon from "@phosphor-icons/core/assets/regular/calculator.svg?raw";
 import copyIcon from "@phosphor-icons/core/assets/regular/copy.svg?raw";
-import googleLogoIcon from "@phosphor-icons/core/assets/regular/google-logo.svg?raw";
-import youtubeLogoIcon from "@phosphor-icons/core/assets/regular/youtube-logo.svg?raw";
-import githubLogoIcon from "@phosphor-icons/core/assets/regular/github-logo.svg?raw";
-import redditLogoIcon from "@phosphor-icons/core/assets/regular/reddit-logo.svg?raw";
-import compassIcon from "@phosphor-icons/core/assets/regular/compass.svg?raw";
-import birdIcon from "@phosphor-icons/core/assets/regular/bird.svg?raw";
 import caretUpIcon from "@phosphor-icons/core/assets/regular/caret-up.svg?raw";
-import shieldCheckIcon from "@phosphor-icons/core/assets/regular/shield-check.svg?raw";
-import pinterestLogoIcon from "@phosphor-icons/core/assets/regular/pinterest-logo.svg?raw";
-import spotifyLogoIcon from "@phosphor-icons/core/assets/regular/spotify-logo.svg?raw";
 import bookmarkSimpleIcon from "@phosphor-icons/core/assets/regular/bookmark-simple.svg?raw";
+import providerGoogleIcon from "../widgets/search/icons/google.svg?raw";
+import providerDuckDuckGoIcon from "../widgets/search/icons/duckduckgo.svg?raw";
+import providerBingIcon from "../widgets/search/icons/bing.svg?raw";
+import providerBraveIcon from "../widgets/search/icons/brave.svg?raw";
+import providerGoogleAIIcon from "../widgets/search/icons/google-ai.svg?raw";
+import providerYouTubeIcon from "../widgets/search/icons/youtube.svg?raw";
+import providerGitHubIcon from "../widgets/search/icons/github.svg?raw";
+import providerRedditIcon from "../widgets/search/icons/reddit.svg?raw";
+import providerPinterestIcon from "../widgets/search/icons/pinterest.svg?raw";
+import providerSpotifyIcon from "../widgets/search/icons/spotify.svg?raw";
 
 function withSize(svg, size = 24, style = "") {
   return svg.replace(
@@ -129,16 +130,16 @@ dragHandle: withSize(dragHandleIcon, 16),
   image: withSize(imageIcon),
   collection: withSize(stackSimpleIcon),
   search: withSize(magnifyingGlassIcon, 18),
-  providerGoogle: withSize(googleLogoIcon, 18),
-  providerDuckDuckGo: withSize(birdIcon, 18),
-  providerBing: withSize(compassIcon, 18),
-  providerBrave: withSize(shieldCheckIcon, 18),
-  providerGoogleAI: withSize(sparkleIcon, 18),
-  providerYouTube: withSize(youtubeLogoIcon, 18),
-  providerGitHub: withSize(githubLogoIcon, 18),
-  providerReddit: withSize(redditLogoIcon, 18),
-  providerPinterest: withSize(pinterestLogoIcon, 18),
-  providerSpotify: withSize(spotifyLogoIcon, 18),
+  providerGoogle: withSize(providerGoogleIcon, 18),
+  providerDuckDuckGo: withSize(providerDuckDuckGoIcon, 18),
+  providerBing: withSize(providerBingIcon, 18),
+  providerBrave: withSize(providerBraveIcon, 18),
+  providerGoogleAI: withSize(providerGoogleAIIcon, 18),
+  providerYouTube: withSize(providerYouTubeIcon, 18),
+  providerGitHub: withSize(providerGitHubIcon, 18),
+  providerReddit: withSize(providerRedditIcon, 18),
+  providerPinterest: withSize(providerPinterestIcon, 18),
+  providerSpotify: withSize(providerSpotifyIcon, 18),
   directUrl: withSize(globeIcon, 18),
   autocompleteBookmark: withSize(bookmarkSimpleIcon, 15),
   autocompleteHistory: withSize(clockIcon, 15),

@@ -340,7 +340,7 @@ const defaultSettings = {
     },
     search: {
       enabled: false,
-      position: { ax: 50, ay: 50, x: 0, y: 0, w: 440, h: 40 },
+      position: { ax: 50, ay: 50, x: 0, y: 0, w: 440, h: 48 },
       config: {
         provider: "google",
         open_in_new_tab: false,
