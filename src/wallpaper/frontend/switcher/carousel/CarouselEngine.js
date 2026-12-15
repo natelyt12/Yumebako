@@ -745,7 +745,6 @@ export class CarouselEngine {
       force = false,
       velocity = null,
       sinceMs = null,
-      alreadyHardNotified = false,
     } = {},
   ) {
     if (this.isDeleting || this.count === 0) return;
@@ -777,7 +776,6 @@ export class CarouselEngine {
       // nhảy bù một mạch. `sinceMs` là cú nhả kéo: lò xo ra đời ngay tại đó, nên
       // đồng hồ tính từ đó chứ không phải từ frame sau.
       lastMs: sinceMs ?? this._anim?.lastMs ?? null,
-      alreadyHardNotified: Boolean(alreadyHardNotified),
     };
     this._cancelAnimation();
     this._animId = requestAnimationFrame(this._tick);
@@ -837,9 +835,7 @@ export class CarouselEngine {
     this._renderAt(anim.target);
 
     this._setSettled(true);
-    if (!anim.alreadyHardNotified) {
-      this._notifyHard();
-    }
+    this._notifyHard();
   };
 
   /** Tần số góc của lò xo, suy từ `duration` — xem `SPRING_OMEGA`. */
@@ -1427,20 +1423,11 @@ export class CarouselEngine {
     // thật đang lệch khỏi layout nguyên nên cần được kéo về cho khớp. Kèm theo đà
     // của cú kéo — không có đà thì dải dừng ngay tại chỗ rồi mới được kéo về, đúng
     // một cú khựng ở mỗi lần nhả tay.
-    // Đổi hình nền ngay khi người dùng nhả chuột, không đợi lò xo settle xong.
-    let alreadyHardNotified = false;
-    if (this.items[target]) {
-      this.hardIndex = target;
-      this._notifyHard();
-      alreadyHardNotified = true;
-    }
-
     const releaseMs = performance.now();
     this._animateTo(target, {
       force: true,
       velocity: this._releaseVelocity(drag, releaseMs),
       sinceMs: releaseMs,
-      alreadyHardNotified,
     });
   }
 

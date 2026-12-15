@@ -820,6 +820,13 @@ export class SwitcherBar {
     if (btn.dataset.tooltip !== text) btn.dataset.tooltip = text;
 
     this._setCustomizeIcon(available ? "plus" : "prohibit");
+
+    if (!available) {
+      const host = this.container?.closest(".wallpaper_switcher_inner");
+      if (host?.classList.contains("customization_active")) {
+        closeSubmenu(true);
+      }
+    }
   }
 
   /**
@@ -914,6 +921,7 @@ export class SwitcherBar {
       .forEach((el) => {
         const trigger = (e) => {
           e.stopPropagation();
+          if (this.customizeBtn?.classList.contains("is-disabled")) return;
           const effectId = el.dataset.effectId;
           if (effectId === "arrange") {
             openPositionEditorPopup();

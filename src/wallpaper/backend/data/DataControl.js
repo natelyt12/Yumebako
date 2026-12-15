@@ -1314,6 +1314,7 @@ export class DataControl {
       });
 
       if (this.activeSourceId === "collection") {
+        await this._clearDeletedCollectionEffectsFromSources([cardToDelete]);
         this.emit("collection:updated", {
           action: "deleted",
           deletedCard: cardToDelete,
@@ -1421,6 +1422,7 @@ export class DataControl {
       });
 
       if (this.activeSourceId === "collection") {
+        await this._clearDeletedCollectionEffectsFromSources(cardsToDelete);
         this.emit("collection:updated", {
           action: "deleted",
           deletedCards: cardsToDelete,
@@ -1613,6 +1615,83 @@ export class DataControl {
       index: this.currentIndex,
       fromSettingsSync: true,
     });
+  }
+
+  /**
+   * Reset persisted effects to defaults across all non-collection sources for
+   * cards whose collection copy was just deleted.
+   *
+   * @param {Array<Object>} deletedEntries
+   * @private
+   */
+  async _clearDeletedCollectionEffectsFromSources(deletedEntries) {
+    if (!Array.isArray(deletedEntries) || deletedEntries.length === 0) return;
+    const defaults = getDefaultWallpaperEffects();
+    try {
+      await Promise.all(
+        Array.from(this.sources.entries()).map(async ([sourceId, source]) => {
+          if (sourceId === "collection") return;
+          await this._syncEffectsToSourceStore(
+            sourceId,
+            source,
+            deletedEntries,
+            defaults,
+          );
+        }),
+      );
+    } catch (err) {
+      console.error(
+        "[DataControl] Failed to clear deleted collection effects from sources:",
+        err,
+      );
+    }
+  }
+
+  /**
+   * Reset all effects on a non-collection card when its collection copy is
+   * removed (e.g. un-saving via the switcher action bar or manage sidebar).
+   * If the card is currently active, resets global settings & desktop renderer
+   * immediately via `resetActiveCardEffects()`.
+   *
+   * @param {CardItem} card
+   * @param {Object|null} [removedEntry=null]
+   * @returns {Promise<boolean>}
+   */
+  async clearCardEffectsForCollectionRemoval(card, removedEntry = null) {
+    if (!card || this.activeSourceId === "collection") return false;
+
+    const cardId = card.id !== undefined && card.id !== null ? String(card.id) : "";
+    const active = this.activeCard;
+    if (active && cardId && String(active.id) === cardId) {
+      return this.resetActiveCardEffects();
+    }
+
+    const idx = this.items.findIndex((it) => it && String(it.id) === cardId);
+    const targetCard = idx >= 0 ? this.items[idx] : card;
+    const defaults = getDefaultWallpaperEffects();
+    targetCard.effects = defaults;
+    invalidateEffectStates(targetCard.effects);
+
+    if (idx >= 0 && this.activeSourceId) {
+      await this._persistCards(this.activeSourceId, this.items);
+    }
+    if (this.activeSource?.isDynamic) {
+      await this.activeSource.updateCachedEffects(
+        (item) => String(item.id) === cardId,
+        JSON.parse(JSON.stringify(defaults)),
+      );
+    }
+    if (removedEntry) {
+      await this._clearDeletedCollectionEffectsFromSources([removedEntry]);
+    }
+
+    this.emit("card:effects_changed", {
+      card: targetCard,
+      effects: targetCard.effects,
+      index: idx >= 0 ? idx : this.currentIndex,
+      reset: true,
+    });
+    return true;
   }
 
   /**

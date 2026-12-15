@@ -198,6 +198,7 @@ async function toggleCollection(card, context = {}) {
       if (!confirmed) return { ok: false, action: "cancelled" };
     }
     await removeFromCollection(existing.id);
+    await dataControl?.clearCardEffectsForCollectionRemoval?.(card, existing);
     dataControl?.emit?.("collection:updated", {
       action: "removed",
       id: existing.id,
