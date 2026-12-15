@@ -834,10 +834,11 @@ export function startSearchWidget() {
             },
           );
           if (currentTask.reqId === autocompleteReqSeq) {
+            const searchItem = createFallbackSearchItem();
             renderAutocomplete(
               currentTask.calcItem
-                ? [currentTask.calcItem, ...results]
-                : results,
+                ? [searchItem, currentTask.calcItem, ...results]
+                : [searchItem, ...results],
             );
           }
           currentTask = autocompletePendingTask;

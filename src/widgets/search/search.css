@@ -372,7 +372,7 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    padding: 8px 12px;
+    padding: 10px 14px;
     border: 0;
     border-radius: 12px;
     background: transparent;
@@ -399,15 +399,15 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 24px;
+    height: 24px;
     flex-shrink: 0;
   }
 
   .search-autocomplete-favicon-img {
-    width: 16px;
-    height: 16px;
-    border-radius: 4px;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
     object-fit: contain;
     display: block;
   }
@@ -424,8 +424,8 @@
   }
 
   .search-autocomplete-favicon-fallback svg {
-    width: 16px;
-    height: 16px;
+    width: 20px;
+    height: 20px;
     display: block;
   }
 
@@ -498,7 +498,7 @@
 
   .search-autocomplete-item.is-calculator {
     /* To cỡ 1.5x một item thông thường */
-    min-height: calc(1.5 * (13.5px * 1.25 + 11.5px * 1.2 + 17px));
+    min-height: calc(1.5 * (13.5px * 1.25 + 11.5px * 1.2 + 21px));
     padding: 12px 14px;
     gap: 12px;
   }
