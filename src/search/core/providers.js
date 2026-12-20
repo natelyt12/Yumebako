@@ -266,10 +266,12 @@ export function parseDirectUrl(raw) {
   }
 
   let candidate = trimmed;
+  const rawHostPart = trimmed.split(/[/:?#]/)[0].toLowerCase();
   if (!hasProtocol) {
-    const hostPart = trimmed.split(/[/:?#]/)[0].toLowerCase();
     const scheme =
-      hostPart === "localhost" || isValidIpv4(hostPart) ? "http://" : "https://";
+      rawHostPart === "localhost" || isValidIpv4(rawHostPart)
+        ? "http://"
+        : "https://";
     candidate = scheme + trimmed;
   }
 
@@ -285,7 +287,7 @@ export function parseDirectUrl(raw) {
   if (!host) return null;
 
   if (hasProtocol) return parsed.href;
-  if (host === "localhost" || isValidIpv4(host)) return parsed.href;
+  if (host === "localhost" || isValidIpv4(rawHostPart)) return parsed.href;
 
   if (
     !host.includes(".") ||

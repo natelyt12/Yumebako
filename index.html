@@ -11,14 +11,16 @@
 
   <body>
     <div class="container">
-      <div class="onload_animation_frame">
-        <div class="wavy background_container">
-          <canvas class="wallpaper_canvas" id="wallpaper_canvas"></canvas>
-          <video class="video" loop muted></video>
+      <div class="search_zoom_frame">
+        <div class="onload_animation_frame">
+          <div class="wavy background_container">
+            <canvas class="wallpaper_canvas" id="wallpaper_canvas"></canvas>
+            <video class="video" loop muted></video>
+          </div>
+          <div class="wallpaper_effect_container"></div>
         </div>
-        <div class="wallpaper_effect_container"></div>
       </div>
-      <!-- Static effects: outside onload_animation_frame, not affected by bg transforms -->
+      <!-- Static effects: outside onload_animation_frame and search_zoom_frame, not affected by bg transforms -->
       <div class="static_effect_container"></div>
       <div class="overlay"></div>
       <div
@@ -36,8 +38,12 @@
       <div id="widgets_container"></div>
     </div>
 
-    <!-- Action Buttons (Settings & Wallpaper Switcher) -->
+    <!-- Action Buttons (System Search | Wallpaper Switcher & Settings) -->
     <div id="action_buttons" class="action_buttons preload">
+      <button type="button" id="search_toggle_btn">
+        <i data-icon="sidebar_search"></i>
+      </button>
+      <span class="action_buttons_divider" id="search_action_divider"></span>
       <button type="button" id="wallpaper_toggle_btn">
         <i data-icon="sidebar_wallpaper"></i>
       </button>
@@ -45,6 +51,9 @@
         <i data-icon="settings"></i>
       </button>
     </div>
+
+    <!-- Integrated System Search Overlay -->
+    <div id="search_overlay" class="search_overlay preload"></div>
 
     <!-- Wallpaper Switcher (Bottom Slider) -->
     <div id="wallpaper_switcher" class="wallpaper_switcher preload"></div>

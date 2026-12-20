@@ -64,9 +64,10 @@ function scoreMatch(item, lowerQuery, now = Date.now()) {
   const title = (item.title || "").toLowerCase();
   const display = (item.displayUrl || "").toLowerCase();
   const hostNoWww = display.replace(/^www\./, "");
-  let score = item.source === "bookmark" ? 8 : 0;
+  let score = item.source === "bookmark" ? 18 : 0;
 
-  if (title.startsWith(lowerQuery)) score += 55;
+  if (title === lowerQuery) score += 90;
+  else if (title.startsWith(lowerQuery)) score += 55;
   else if (title.includes(` ${lowerQuery}`)) score += 40;
   else if (title.includes(lowerQuery)) score += 20;
 
@@ -74,6 +75,13 @@ function scoreMatch(item, lowerQuery, now = Date.now()) {
     score += 50;
   } else if (display.includes(lowerQuery)) {
     score += 18;
+  }
+
+  // Slight preference for shallow/root URLs over deep sub-paths on the same host.
+  const slashIdx = hostNoWww.indexOf("/");
+  const pathRest = slashIdx === -1 ? "" : hostNoWww.slice(slashIdx + 1);
+  if (!pathRest || (!pathRest.includes("/") && pathRest.length <= 12)) {
+    score += 10;
   }
 
   if (typeof item.visitCount === "number" && item.visitCount > 0) {
@@ -376,19 +384,24 @@ export async function fetchAutocompleteSuggestions(query, options = {}) {
 
   const now = Date.now();
   const lowerQuery = trimmed.toLowerCase();
-  return Array.from(grouped.values())
+  const scored = Array.from(grouped.values()).map((item) => ({
+    ...item,
+    score: scoreMatch(item, lowerQuery, now),
+  }));
+  return scored
     .sort((a, b) => {
-      const diff = scoreMatch(b, lowerQuery, now) - scoreMatch(a, lowerQuery, now);
+      const diff = b.score - a.score;
       if (diff !== 0) return diff;
       return (b.lastVisitTime || 0) - (a.lastVisitTime || 0);
     })
     .slice(0, safeLimit)
-    .map(({ id, title, url, displayUrl, source, count }) => ({
+    .map(({ id, title, url, displayUrl, source, count, score }) => ({
       id,
       title,
       url,
       displayUrl,
       source,
       count,
+      score,
     }));
 }

@@ -115,6 +115,22 @@ import { initDate, initClock } from "/src/core/time.js";
  */
 
 /**
+ * @typedef {Object} SystemSearchConfig
+ * @property {boolean}              enabled                  - Whether search (integrated or widget) is enabled.
+ * @property {"integrated"|"widget"} mode                    - Active search surface mode.
+ * @property {string}               provider                 - Default search engine id.
+ * @property {boolean}              open_in_new_tab          - Open search results in a new tab.
+ * @property {string}               custom_placeholder       - Fixed custom placeholder text.
+ * @property {boolean}              disable_placeholder_roll - Keep the first placeholder fixed instead of cycling.
+ * @property {boolean}              reduce_animation         - Disable typing/scroll smoothing animations.
+ * @property {boolean}              autocomplete_bookmarks   - Include browser bookmarks in autocomplete.
+ * @property {boolean}              autocomplete_history     - Include browser history in autocomplete.
+ * @property {number}               autocomplete_limit       - Max number of autocomplete suggestions.
+ * @property {number}               backdrop_blur            - Background blur in px for integrated search overlay.
+ * @property {number}               backdrop_dim             - Background darkness percentage (0-90) for integrated search overlay.
+ */
+
+/**
  * Full merged application settings object, combining bako_settings and bako_wallpaper.
  *
  * @typedef {Object} AppSettings
@@ -135,6 +151,7 @@ import { initDate, initClock } from "/src/core/time.js";
  * @property {boolean}           debugMode          - Show the Developer / Debug settings tab.
  * @property {boolean}           debugI18n          - Highlight missing i18n keys.
  * @property {boolean}           hideToggleButton   - Hide the settings toggle button.
+ * @property {SystemSearchConfig} search            - Integrated system search settings.
  * @property {WidgetsConfig}     widgets            - Widget layer configuration.
  */
 
@@ -305,6 +322,32 @@ const defaultSettings = {
   debugI18n: false,
   debugIdbTracker: false,
   hideToggleButton: false,
+  search: {
+    // Bật/tắt tính năng tìm kiếm (Integrated hoặc Widget).
+    enabled: true,
+    // Chế độ hiển thị tìm kiếm: "integrated" (lớp phủ toàn màn hình) hoặc "widget" (thanh tìm kiếm trên widget canvas).
+    mode: "integrated",
+    // Công cụ tìm kiếm mặc định.
+    provider: "google",
+    // Mở kết quả tìm kiếm trong tab mới.
+    open_in_new_tab: false,
+    // Văn bản gợi ý cố định (để trống để luân phiên gợi ý mặc định).
+    custom_placeholder: "",
+    // Giữ nguyên câu gợi ý đầu tiên, tắt hiệu ứng rolling text.
+    disable_placeholder_roll: false,
+    // Giảm hiệu ứng chuyển động khi gõ/cuộn.
+    reduce_animation: false,
+    // Gợi ý từ Bookmarks.
+    autocomplete_bookmarks: false,
+    // Gợi ý từ Lịch sử duyệt web.
+    autocomplete_history: false,
+    // Số lượng gợi ý tối đa hiển thị trong autocomplete.
+    autocomplete_limit: 6,
+    // Độ mờ (blur, px) của nền phía sau lớp phủ tìm kiếm tích hợp.
+    backdrop_blur: 10,
+    // Độ tối (dim, %) của nền phía sau lớp phủ tìm kiếm tích hợp.
+    backdrop_dim: 70,
+  },
   widgets: {
     enabled: false,
     grid_size: 10,
@@ -341,16 +384,7 @@ const defaultSettings = {
     search: {
       enabled: false,
       position: { ax: 50, ay: 50, x: 0, y: 0, w: 440, h: 48 },
-      config: {
-        provider: "google",
-        open_in_new_tab: false,
-        custom_placeholder: "",
-        disable_placeholder_roll: false,
-        reduce_animation: false,
-        autocomplete_bookmarks: false,
-        autocomplete_history: false,
-        autocomplete_limit: 6,
-      },
+      config: {},
     },
   },
 };
@@ -437,6 +471,20 @@ export function getSettings() {
 
   try {
     settingsCache = deepMerge(defaultSettings, mergedStored);
+    // Migrate legacy widget search config into unified top-level `search` once.
+    const legacySearchCfg = mergedStored.widgets?.search?.config;
+    if (legacySearchCfg && mergedStored.search?.provider === undefined) {
+      settingsCache.search = {
+        ...settingsCache.search,
+        ...legacySearchCfg,
+      };
+    }
+    if (
+      mergedStored.widgets?.search?.enabled === true &&
+      mergedStored.search?.mode === undefined
+    ) {
+      settingsCache.search.mode = "widget";
+    }
     return settingsCache;
   } catch (e) {
     console.error("Settings: Error deep merging storage, using defaults", e);

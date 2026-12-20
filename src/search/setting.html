@@ -1,3 +1,45 @@
+<p class="setting_title" data-i18n="sp.search.section_appearance">
+  Hiển thị
+</p>
+
+<label class="field" data-field="toggle">
+  <div class="field_body">
+    <span class="field_title" data-i18n="sp.search.enable">
+      Bật tìm kiếm
+    </span>
+    <span class="field_desc" data-i18n="sp.search.enable_desc">
+      Hiển thị thanh tìm kiếm ở chế độ đã chọn
+    </span>
+  </div>
+  <input type="checkbox" id="search_enable_toggle" />
+</label>
+
+<p data-i18n="sp.search.mode_label">Kiểu hiển thị</p>
+<div class="search_mode_segmented" id="search_mode_segmented">
+  <button
+    type="button"
+    class="search_mode_btn"
+    data-mode="integrated"
+  >
+    <span data-i18n="sp.search.mode_integrated">Integrated</span>
+  </button>
+  <button
+    type="button"
+    class="search_mode_btn"
+    data-mode="widget"
+  >
+    <span data-i18n="sp.search.mode_widget">Widget</span>
+  </button>
+</div>
+<span class="tooltip" data-i18n="sp.search.mode_tooltip">
+  Integrated mở lớp phủ tìm kiếm toàn màn hình; Widget đặt thanh tìm kiếm trực tiếp lên màn hình chính
+</span>
+
+<div id="search_integrated_backdrop_section" class="search_integrated_section">
+  <div id="search_backdrop_blur_container"></div>
+  <div id="search_backdrop_dim_container" class="mt_4"></div>
+</div>
+
 <p class="setting_title" data-i18n="sp.search.section_engine">
   Công cụ tìm kiếm
 </p>
@@ -13,12 +55,12 @@
   Chọn công cụ tìm kiếm mặc định khi mở tab mới
 </span>
 
-<label class="btn" data-action="toggle">
-  <div class="btn_body">
-    <span class="btn_title" data-i18n="sp.search.open_new_tab">
+<label class="field" data-field="toggle">
+  <div class="field_body">
+    <span class="field_title" data-i18n="sp.search.open_new_tab">
       Mở kết quả trong tab mới
     </span>
-    <span class="btn_desc" data-i18n="sp.search.open_new_tab_tooltip">
+    <span class="field_desc" data-i18n="sp.search.open_new_tab_tooltip">
       Giữ nguyên trang tab mới khi tìm kiếm
     </span>
   </div>
@@ -29,24 +71,24 @@
   Tự động hoàn thành
 </p>
 
-<label class="btn" data-action="toggle">
-  <div class="btn_body">
-    <span class="btn_title" data-i18n="sp.search.autocomplete_bookmarks">
+<label class="field" data-field="toggle">
+  <div class="field_body">
+    <span class="field_title" data-i18n="sp.search.autocomplete_bookmarks">
       Gợi ý từ Bookmarks
     </span>
-    <span class="btn_desc" data-i18n="sp.search.autocomplete_bookmarks_tooltip">
+    <span class="field_desc" data-i18n="sp.search.autocomplete_bookmarks_tooltip">
       Hiển thị dấu trang phù hợp khi gõ (cần quyền truy cập Bookmarks)
     </span>
   </div>
   <input type="checkbox" id="search_autocomplete_bookmarks" />
 </label>
 
-<label class="btn" data-action="toggle">
-  <div class="btn_body">
-    <span class="btn_title" data-i18n="sp.search.autocomplete_history">
+<label class="field" data-field="toggle">
+  <div class="field_body">
+    <span class="field_title" data-i18n="sp.search.autocomplete_history">
       Gợi ý từ Lịch sử
     </span>
-    <span class="btn_desc" data-i18n="sp.search.autocomplete_history_tooltip">
+    <span class="field_desc" data-i18n="sp.search.autocomplete_history_tooltip">
       Hiển thị trang đã truy cập phù hợp khi gõ (cần quyền truy cập History)
     </span>
   </div>
@@ -70,12 +112,12 @@
   Nhập nội dung cố định hiển thị trong thanh tìm kiếm; để trống để luân phiên các gợi ý có sẵn
 </span>
 
-<label class="btn" data-action="toggle">
-  <div class="btn_body">
-    <span class="btn_title" data-i18n="sp.search.disable_placeholder_roll">
+<label class="field" data-field="toggle">
+  <div class="field_body">
+    <span class="field_title" data-i18n="sp.search.disable_placeholder_roll">
       Không rolling text
     </span>
-    <span class="btn_desc" data-i18n="sp.search.disable_placeholder_roll_tooltip">
+    <span class="field_desc" data-i18n="sp.search.disable_placeholder_roll_tooltip">
       Giữ nguyên câu gợi ý đầu tiên khi không nhập văn bản tùy chỉnh
     </span>
   </div>
@@ -86,12 +128,12 @@
   Hiệu ứng & Chuyển động
 </p>
 
-<label class="btn" data-action="toggle">
-  <div class="btn_body">
-    <span class="btn_title" data-i18n="sp.search.reduce_animation">
+<label class="field" data-field="toggle">
+  <div class="field_body">
+    <span class="field_title" data-i18n="sp.search.reduce_animation">
       Giảm hiệu ứng chuyển động
     </span>
-    <span class="btn_desc" data-i18n="sp.search.reduce_animation_tooltip">
+    <span class="field_desc" data-i18n="sp.search.reduce_animation_tooltip">
       Tắt hiệu ứng gõ/xóa chữ và cuộn mượt để giống input thông thường, vẫn giữ nháy con trỏ, icon và fade placeholder
     </span>
   </div>

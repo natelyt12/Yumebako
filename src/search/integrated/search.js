@@ -1,48 +1,58 @@
-import { Icons, renderIcons } from "/src/core/icon.js";
-import { t } from "/src/core/i18n.js";
-import { showNotification } from "/src/core/ui.js";
-import { getSettings, subscribe } from "/src/core/storageHandler.js";
+import { getSettings, subscribe } from "../../core/storageHandler.js";
+import { translateDOM, t } from "../../core/i18n.js";
+import { Icons, renderIcons } from "../../core/icon.js";
+import { showNotification } from "../../core/ui.js";
 import {
   SEARCH_ENGINES,
-  buildOrderedProviders,
+  EXTRA_PROVIDERS,
   getPrefixSuggestions,
   parseDirectUrl,
   resolvePrefixCommand,
-} from "./providers.js";
+} from "../core/providers.js";
 import {
   fetchAutocompleteSuggestions,
   getFaviconUrl,
   warmAutocompleteCache,
-} from "./autocomplete.js";
-import { evaluateMathExpression } from "./calculator.js";
+} from "../core/autocomplete.js";
+import { evaluateMathExpression } from "../core/calculator.js";
+import overlayHtml from "./search.html?raw";
+import "./search.css";
 
 const OVERFLOW_X = 0;
 const OVERFLOW_Y = 32;
-const REST_PAD_X = 48;
-const FOCUS_PAD_X = 60;
-const INNER_PAD_RIGHT = 22;
-const REEL_ITEM_H = 42;
+const PAD_X = 12;
+const INNER_PAD_RIGHT = 16;
 const FONT =
-  '400 16px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
+  '500 28px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
 const FONT_PREFIX =
-  '500 16px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
+  '500 28px "Google Sans", "Quicksand", "Mulish", sans-serif, "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"';
 const FONT_MATH =
-  '400 17px "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", "Google Sans", serif';
+  '400 29px "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", "Google Sans", serif';
 
 const FADE_IN_DURATION = 220;
 const FALL_OUT_DURATION = 240;
 const FALL_OFFSET = 28;
+const NAVIGATE_ZOOM_MS = 350;
 const IME_GUARD_MS = 35;
-const CARET_WIDTH = 1.5;
-const CARET_RADIUS = 0.75;
-const CARET_GAP = 2.2;
-const PREFIX_TAIL_GAP = 6;
+const CARET_WIDTH = 2;
+const CARET_RADIUS = 1;
+const CARET_GAP = 3;
+const PREFIX_TAIL_GAP = 10;
 const PLACEHOLDER_INTERVAL = 5000;
 const PLACEHOLDER_MORPH_MS = 520;
 // Độ cứng và độ giảm chấn lò xo cho thanh highlight autocomplete (nảy nhẹ khi chuyển mục)
 const HIGHLIGHT_SPRING_STIFFNESS = 420;
 const HIGHLIGHT_SPRING_DAMPING = 29.5;
 const HIGHLIGHT_HEIGHT_DAMPING = 38;
+// Điểm cơ bản của dòng tìm kiếm mặc định ("Search ... on Google"); gợi ý có điểm cao hơn sẽ tự động lên đầu
+const FALLBACK_SEARCH_BASE_SCORE = 95;
+
+function scoreFallbackSearch(query) {
+  const words = String(query || "").trim().split(/\s+/).filter(Boolean);
+  return words.length >= 3
+    ? FALLBACK_SEARCH_BASE_SCORE + 20
+    : FALLBACK_SEARCH_BASE_SCORE;
+}
 
 const PLACEHOLDER_KEYS = [
   "sp.search.placeholder_0",
@@ -56,9 +66,27 @@ const PLACEHOLDER_KEYS = [
 ];
 
 const SEARCH_ENGINE_IDS = new Set(SEARCH_ENGINES.map((p) => p.id));
+const HORIZONTAL_ENGINE_ORDER = ["google", "bing", "brave", "duckduckgo"];
+const CALC_PROVIDER = {
+  id: "calc",
+  label: "Calculator",
+  icon: "calculator",
+  url: "",
+  isCommand: true,
+};
 
-function getPlaceholders() {
-  return PLACEHOLDER_KEYS.map((key) => t(key));
+function buildHorizontalProviders() {
+  const enginesById = new Map(SEARCH_ENGINES.map((p) => [p.id, p]));
+  const orderedEngines = HORIZONTAL_ENGINE_ORDER.map((id) =>
+    enginesById.get(id),
+  ).filter(Boolean);
+  return [
+    { ...CALC_PROVIDER, dividerAfter: true },
+    ...orderedEngines.map((p, idx) =>
+      idx === orderedEngines.length - 1 ? { ...p, dividerAfter: true } : p,
+    ),
+    ...EXTRA_PROVIDERS,
+  ];
 }
 
 const segmenter =
@@ -66,30 +94,87 @@ const segmenter =
     ? new Intl.Segmenter("vi", { granularity: "grapheme" })
     : null;
 
-let cleanupSearchFn = null;
+let initialized = false;
+let isOpen = false;
+let isNavigating = false;
+let navigateTimer = null;
+let overlayEl = null;
+let engine = null;
 
-/**
- * Mount and start the canvas-backed Search widget loop and event bindings.
- */
-export function startSearchWidget() {
-  stopSearchWidget();
+function resetNavigatingState() {
+  isNavigating = false;
+  if (navigateTimer) {
+    clearTimeout(navigateTimer);
+    navigateTimer = null;
+  }
+  overlayEl?.classList.remove("is-navigating");
+  document.body.classList.remove("search_overlay_navigating");
+}
 
-  const box = document.getElementById("search-box");
-  const canvas = document.getElementById("search-canvas");
-  const proxy = document.getElementById("search-proxy");
-  const providerSlot = document.getElementById("search-provider-slot");
-  const providerIconEl = document.getElementById("search-icon-provider");
-  const arrowUpEl = document.getElementById("search-arrow-up");
-  const arrowDownEl = document.getElementById("search-arrow-down");
-  const reelEl = document.getElementById("search-provider-reel");
-  const trackEl = document.getElementById("search-provider-track");
-  const autocompleteEl = document.getElementById("search-autocomplete");
-  if (!box || !canvas || !proxy) return;
+function getSearchConfig() {
+  return getSettings().search || {};
+}
 
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+function isSearchEnabled() {
+  const cfg = getSearchConfig();
+  return cfg.enabled !== false && (cfg.mode || "integrated") === "integrated";
+}
 
-  renderIcons(box);
+function getPlaceholders() {
+  return PLACEHOLDER_KEYS.map((key) => t(key));
+}
+
+function syncBackdropStyles() {
+  if (!overlayEl) return;
+  const cfg = getSearchConfig();
+  const rawBlur = Number(cfg.backdrop_blur);
+  const blurPx = Number.isFinite(rawBlur)
+    ? Math.max(0, Math.min(40, rawBlur))
+    : 10;
+  const rawDim = Number(cfg.backdrop_dim);
+  const dimRatio = Number.isFinite(rawDim)
+    ? Math.max(0, Math.min(90, rawDim)) / 100
+    : 0.7;
+  overlayEl.style.setProperty("--search-backdrop-blur", `${blurPx}px`);
+  overlayEl.style.setProperty("--search-backdrop-dim", String(dimRatio));
+
+  const stageEl = overlayEl.querySelector(".search_overlay_stage");
+  if (stageEl) {
+    const rawLimit = Number(cfg.autocomplete_limit);
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.floor(rawLimit) : 6;
+    stageEl.style.setProperty("--search-limit", String(limit));
+  }
+}
+
+function syncActionButtonVisibility() {
+  const enabled = isSearchEnabled();
+  const btn = document.getElementById("search_toggle_btn");
+  const divider = document.getElementById("search_action_divider");
+  if (btn) btn.classList.toggle("hidden", !enabled);
+  if (divider) divider.classList.toggle("hidden", !enabled);
+  if (!enabled && isOpen) {
+    closeSystemSearch();
+  }
+  if (!enabled && isOpen) {
+    closeSystemSearch();
+  }
+}
+
+function createSearchEngine(rootEl) {
+  const stage = rootEl.querySelector("#search_overlay_stage");
+  const targetEl = rootEl.querySelector("#search_target");
+  const targetIconEl = rootEl.querySelector("#search_target_icon");
+  const targetLabelEl = rootEl.querySelector("#search_target_label");
+  const arrowLeftEl = rootEl.querySelector("#search_arrow_left");
+  const arrowRightEl = rootEl.querySelector("#search_arrow_right");
+  const trackEl = rootEl.querySelector("#search_provider_track");
+  const box = rootEl.querySelector("#search_input_box");
+  const canvas = rootEl.querySelector("#search_input_canvas");
+  const proxy = rootEl.querySelector("#search_input_proxy");
+  const autocompleteEl = rootEl.querySelector("#search_autocomplete");
+  const ctx = canvas?.getContext("2d");
+
+  if (!box || !canvas || !proxy || !ctx) return null;
 
   let isFocused = false;
   let isComposing = false;
@@ -114,13 +199,15 @@ export function startSearchWidget() {
   let placeholderIdx = 0;
   let lastPlaceholderSwitch = performance.now();
   let placeholderMorph = null;
-  let currentPadX = REST_PAD_X;
 
-  // Provider reel state (carousel-like continuous scroll + snap)
   let lastDefaultProviderId =
-    getSettings().widgets?.search?.config?.provider || SEARCH_ENGINES[0].id;
-  let { providers: orderedProviders, defaultIndex: activeProviderIdx } =
-    buildOrderedProviders(lastDefaultProviderId);
+    getSettings().search?.provider || SEARCH_ENGINES[0].id;
+  const orderedProviders = buildHorizontalProviders();
+  const findProviderIdx = (id) => {
+    const idx = orderedProviders.findIndex((p) => p.id === id);
+    return idx >= 0 ? idx : 1;
+  };
+  let activeProviderIdx = findProviderIdx(lastDefaultProviderId);
   let targetScrollPos = activeProviderIdx;
   let isPickerOpen = false;
   let isTempPrefixProvider = false;
@@ -128,17 +215,20 @@ export function startSearchWidget() {
   let directUrl = null;
   let isMathExpression = false;
   let isCalcCommand = false;
+  let manualProviderOverride = false;
   let arrowAutoCloseTimer = null;
   let wheelSnapTimer = null;
   let reelItems = [];
+  let reelDividers = [];
+  let itemOffsets = [];
+  let itemWidths = [];
+
   let autocompleteItems = [];
   let selectedSuggestionIdx = -1;
   let selectionSource = null;
   let autocompleteReqSeq = 0;
   let autocompleteInFlight = false;
   let autocompletePendingTask = null;
-  let autocompleteHeightTimer = null;
-  let autocompleteCloseTimer = null;
   let autocompleteFlipRaf = null;
   const autocompleteRows = new Map();
   let autocompleteHighlightEl = null;
@@ -151,84 +241,186 @@ export function startSearchWidget() {
   let highlightLastTs = 0;
   let highlightRafId = null;
 
-  function syncProviderIcon() {
-    const active = orderedProviders[activeProviderIdx] || orderedProviders[0];
-    if (providerIconEl) {
-      providerIconEl.innerHTML = directUrl
-        ? Icons.directUrl || Icons.search || ""
-        : isCalcCommand
-          ? Icons.calculator || Icons.search || ""
-          : Icons[active.icon] || Icons.search || "";
-    }
-    reelItems.forEach((el, idx) => {
-      el.classList.toggle("is-active", idx === activeProviderIdx);
-    });
-  }
-
-  function updateReelVisual(pos) {
+  function syncTrackTransform() {
     if (!trackEl) return;
-    if (reelItems.length === 0) {
-      const offsetY = -(pos * REEL_ITEM_H + REEL_ITEM_H / 2);
-      trackEl.style.transform = `translateY(${offsetY.toFixed(2)}px)`;
-      return;
+    const activeIdx =
+      isCalcCommand || isMathExpression
+        ? findProviderIdx("calc")
+        : activeProviderIdx;
+    const offset = itemOffsets[activeIdx] || 0;
+    trackEl.style.transform = `translateX(${-offset}px)`;
+    if (targetEl && itemWidths[activeIdx]) {
+      targetEl.style.setProperty("--active-w", `${itemWidths[activeIdx]}px`);
     }
-    const clamped = Math.max(0, Math.min(reelItems.length - 1, pos));
-    const lo = Math.floor(clamped);
-    const hi = Math.min(reelItems.length - 1, lo + 1);
-    const frac = clamped - lo;
-    const trackTop = trackEl.getBoundingClientRect().top;
-    const loRect = reelItems[lo].getBoundingClientRect();
-    const hiRect = reelItems[hi].getBoundingClientRect();
-    const loCenter = loRect.top - trackTop + loRect.height / 2;
-    const hiCenter = hiRect.top - trackTop + hiRect.height / 2;
-    const centerY = loCenter + (hiCenter - loCenter) * frac;
-    trackEl.style.transform = `translateY(${(-centerY).toFixed(2)}px)`;
   }
 
-  function renderReelDivider(labelKey) {
-    return `<div class="search-provider-divider"><span class="search-provider-divider-label" data-i18n="${labelKey}">${t(labelKey)}</span></div>`;
+  function measureItemOffsets() {
+    if (!trackEl || reelItems.length === 0) return;
+    const baseLeft = reelItems[0].offsetLeft;
+    itemWidths = reelItems.map((el) => el.offsetWidth);
+    itemOffsets = reelItems.map((el) => el.offsetLeft - baseLeft);
+    syncTrackTransform();
+  }
+
+  function syncTargetHeader() {
+    const activeIdx =
+      isCalcCommand || isMathExpression
+        ? findProviderIdx("calc")
+        : activeProviderIdx;
+    if (directUrl && targetIconEl && targetLabelEl) {
+      targetIconEl.innerHTML = Icons.directUrl || Icons.search || "";
+      try {
+        targetLabelEl.textContent = new URL(directUrl).hostname;
+      } catch {
+        targetLabelEl.textContent = directUrl;
+      }
+    }
+    reelItems.forEach((el) => {
+      const idx = Number(el.dataset.providerIdx);
+      const isActive = idx === activeIdx;
+      el.classList.toggle("is-active", isActive);
+      el.style.setProperty(
+        "--collapse-dx",
+        idx < activeIdx ? "14px" : idx > activeIdx ? "-14px" : "0px",
+      );
+    });
+    reelDividers.forEach((divEl) => {
+      const afterIdx = Number(divEl.dataset.afterIdx);
+      divEl.style.setProperty(
+        "--collapse-dx",
+        afterIdx < activeIdx ? "14px" : "-14px",
+      );
+    });
+    syncTrackTransform();
   }
 
   function buildProviderReel() {
     if (!trackEl) return;
-    trackEl.innerHTML =
-      renderReelDivider("sp.search.reel_engines") +
-      orderedProviders
-        .map(
-          (p, idx) => `
-      <div class="search-provider-item${idx === activeProviderIdx ? " is-active" : ""}" data-provider-idx="${idx}">
+    trackEl.innerHTML = orderedProviders
+      .map(
+        (p, idx) => `
+      <button type="button" class="search_provider_item${idx === activeProviderIdx ? " is-active" : ""}" data-provider-idx="${idx}">
         ${Icons[p.icon] || ""}
-        <span class="search-provider-label">${p.label}</span>
-      </div>${p.isDefaultSlot ? renderReelDivider("sp.search.reel_social") : ""}
-    `,
-        )
-        .join("");
+        <span>${p.label}</span>
+      </button>${p.dividerAfter ? `<span class="search_provider_divider" data-after-idx="${idx}" aria-hidden="true"></span>` : ""}`,
+      )
+      .join("");
 
-    reelItems = Array.from(trackEl.querySelectorAll(".search-provider-item"));
+    reelItems = Array.from(trackEl.querySelectorAll(".search_provider_item"));
+    reelDividers = Array.from(
+      trackEl.querySelectorAll(".search_provider_divider"),
+    );
+    reelItems.forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+      });
+      btn.addEventListener("mouseenter", () => {
+        if (btn.classList.contains("is-active") && !directUrl) {
+          openPicker();
+        }
+      });
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.providerIdx);
+        if (Number.isNaN(idx)) return;
+        activeProviderIdx = idx;
+        targetScrollPos = idx;
+        isTempPrefixProvider = false;
+        if (orderedProviders[idx]?.id !== "calc") {
+          isCalcCommand = false;
+          isMathExpression = false;
+          manualProviderOverride = true;
+        } else {
+          manualProviderOverride = false;
+        }
+        syncTargetHeader();
+        closePicker();
+        proxy.focus();
+      });
+    });
 
-    syncProviderIcon();
-    updateReelVisual(targetScrollPos);
+    measureItemOffsets();
+    syncTargetHeader();
   }
 
   function applyReelPosition() {
-    updateReelVisual(targetScrollPos);
     const nearestIdx = Math.max(
       0,
       Math.min(orderedProviders.length - 1, Math.round(targetScrollPos)),
     );
-    if (nearestIdx !== activeProviderIdx) {
+    if (nearestIdx !== activeProviderIdx || isCalcCommand || isMathExpression) {
       activeProviderIdx = nearestIdx;
-      syncProviderIcon();
+      if (orderedProviders[nearestIdx]?.id !== "calc") {
+        isCalcCommand = false;
+        isMathExpression = false;
+        manualProviderOverride = true;
+      } else {
+        manualProviderOverride = false;
+      }
+      syncTargetHeader();
     }
+  }
+
+  function openPicker() {
+    if (directUrl) return;
+    if (!isPickerOpen) {
+      isPickerOpen = true;
+      closeAutocomplete();
+      targetEl?.classList.add("is-picker-open");
+      targetScrollPos =
+        isCalcCommand || isMathExpression
+          ? findProviderIdx("calc")
+          : activeProviderIdx;
+      syncTrackTransform();
+    }
+    clearTimeout(arrowAutoCloseTimer);
+  }
+
+  function closePicker() {
+    if (!isPickerOpen) return;
+    isPickerOpen = false;
+    targetEl?.classList.remove("is-picker-open");
+    clearTimeout(arrowAutoCloseTimer);
+    clearTimeout(wheelSnapTimer);
+    targetScrollPos = activeProviderIdx;
+    syncTrackTransform();
+    if (isFocused && proxy.value.trim()) scheduleAutocomplete();
+  }
+
+  function stepProvider(delta) {
+    targetScrollPos = Math.max(
+      0,
+      Math.min(orderedProviders.length - 1, Math.round(targetScrollPos) + delta),
+    );
+    applyReelPosition();
+  }
+
+  function flashArrow(dir) {
+    const el = dir < 0 ? arrowLeftEl : arrowRightEl;
+    if (!el) return;
+    el.classList.remove("is-lit");
+    void el.offsetWidth;
+    el.classList.add("is-lit");
+    requestAnimationFrame(() => {
+      el.classList.remove("is-lit");
+    });
   }
 
   function openTargetUrl(targetUrl) {
     if (!targetUrl) return;
-    if (getSettings().widgets?.search?.config?.open_in_new_tab) {
+    if (getSettings().search?.open_in_new_tab) {
       window.open(targetUrl, "_blank", "noopener,noreferrer");
-    } else {
-      window.location.href = targetUrl;
+      return;
     }
+    if (isNavigating) return;
+    isNavigating = true;
+    overlayEl?.classList.add("is-navigating");
+    document.body.classList.add("search_overlay_navigating");
+    clearTimeout(navigateTimer);
+    navigateTimer = setTimeout(() => {
+      navigateTimer = null;
+      window.location.href = targetUrl;
+    }, NAVIGATE_ZOOM_MS);
   }
 
   function stopHighlightSpring() {
@@ -250,97 +442,112 @@ export function startSearchWidget() {
       stopHighlightSpring();
       return;
     }
+
     const dt = highlightLastTs
-      ? Math.min(0.032, Math.max(0.001, (now - highlightLastTs) / 1000))
+      ? Math.min(0.032, (now - highlightLastTs) / 1000)
       : 1 / 60;
     highlightLastTs = now;
 
     const ay =
-      (highlightTargetY - highlightY) * HIGHLIGHT_SPRING_STIFFNESS -
-      highlightVy * HIGHLIGHT_SPRING_DAMPING;
+      HIGHLIGHT_SPRING_STIFFNESS * (highlightTargetY - highlightY) -
+      HIGHLIGHT_SPRING_DAMPING * highlightVy;
     highlightVy += ay * dt;
     highlightY += highlightVy * dt;
 
     const ah =
-      (highlightTargetH - highlightH) * HIGHLIGHT_SPRING_STIFFNESS -
-      highlightVh * HIGHLIGHT_HEIGHT_DAMPING;
+      HIGHLIGHT_SPRING_STIFFNESS * (highlightTargetH - highlightH) -
+      HIGHLIGHT_HEIGHT_DAMPING * highlightVh;
     highlightVh += ah * dt;
     highlightH += highlightVh * dt;
 
-    const settledY =
-      Math.abs(highlightTargetY - highlightY) < 0.08 &&
-      Math.abs(highlightVy) < 0.4;
-    const settledH =
-      Math.abs(highlightTargetH - highlightH) < 0.08 &&
-      Math.abs(highlightVh) < 0.4;
+    applyHighlightTransform();
 
-    if (settledY && settledH) {
+    const settled =
+      Math.abs(highlightTargetY - highlightY) < 0.15 &&
+      Math.abs(highlightVy) < 1 &&
+      Math.abs(highlightTargetH - highlightH) < 0.15 &&
+      Math.abs(highlightVh) < 1;
+
+    if (settled) {
       highlightY = highlightTargetY;
       highlightVy = 0;
       highlightH = highlightTargetH;
       highlightVh = 0;
       applyHighlightTransform();
-      stopHighlightSpring();
+      highlightRafId = null;
+      highlightLastTs = 0;
       return;
     }
 
-    applyHighlightTransform();
     highlightRafId = requestAnimationFrame(stepHighlightSpring);
   }
 
   function startHighlightSpring() {
     if (highlightRafId) return;
-    highlightLastTs = performance.now();
+    highlightLastTs = 0;
     highlightRafId = requestAnimationFrame(stepHighlightSpring);
   }
 
   function resetAutocompleteDom() {
-    stopHighlightSpring();
-    clearTimeout(autocompleteCloseTimer);
-    autocompleteCloseTimer = null;
-    for (const entry of autocompleteRows.values()) {
-      clearTimeout(entry.exitTimer);
-    }
-    autocompleteRows.clear();
-    if (autocompleteEl) {
-      autocompleteEl.style.height = "";
-      autocompleteEl.style.transition = "";
-      autocompleteEl.innerHTML = "";
-    }
-    autocompleteHighlightEl = null;
-  }
-
-  function closeAutocomplete() {
-    clearTimeout(autocompleteHeightTimer);
     if (autocompleteFlipRaf) {
       cancelAnimationFrame(autocompleteFlipRaf);
       autocompleteFlipRaf = null;
     }
-    autocompleteReqSeq += 1;
-    autocompletePendingTask = null;
+    stopHighlightSpring();
+    for (const entry of autocompleteRows.values()) {
+      clearTimeout(entry.exitTimer);
+    }
+    autocompleteRows.clear();
+    if (autocompleteEl) autocompleteEl.innerHTML = "";
+    autocompleteHighlightEl = null;
+  }
+
+  function closeAutocomplete() {
+    if (!autocompleteEl) return;
     autocompleteItems = [];
     selectedSuggestionIdx = -1;
     selectionSource = null;
-    if (!autocompleteEl) return;
-
-    const wasOpen = autocompleteEl.classList.contains("is-open");
-    if (!wasOpen) {
-      if (!autocompleteCloseTimer) {
-        resetAutocompleteDom();
-      }
-      return;
+    if (autocompleteFlipRaf) {
+      cancelAnimationFrame(autocompleteFlipRaf);
+      autocompleteFlipRaf = null;
     }
-
-    // Keep current list/empty DOM intact while fading out so height does not collapse
-    autocompleteEl.style.transition = "";
-    autocompleteEl.classList.remove("is-open");
-    clearTimeout(autocompleteCloseTimer);
-    autocompleteCloseTimer = setTimeout(() => {
-      autocompleteCloseTimer = null;
-      if (!autocompleteEl.classList.contains("is-open")) {
-        resetAutocompleteDom();
-      }
-    }, 220);
+    stopHighlightSpring();
+    if (autocompleteHighlightEl) {
+      autocompleteHighlightEl.style.opacity = "0";
+    }
+    const toExit = [];
+    for (const [key, entry] of autocompleteRows.entries()) {
+      if (entry.el.classList.contains("is-exiting")) continue;
+      const el = entry.el;
+      toExit.push({
+        key,
+        entry,
+        el,
+        top: el.offsetTop,
+        left: el.offsetLeft,
+        width: el.offsetWidth,
+      });
+    }
+    for (const { key, entry, el, top, left, width } of toExit) {
+      el.style.position = "absolute";
+      el.style.top = `${top}px`;
+      el.style.left = `${left}px`;
+      el.style.width = `${width}px`;
+      el.style.transition = "";
+      el.style.transform = "";
+      el.style.opacity = "";
+      void el.offsetWidth;
+      el.classList.remove("is-selected");
+      el.classList.add("is-exiting");
+      entry.exitTimer = setTimeout(() => {
+        el.remove();
+        autocompleteRows.delete(key);
+        if (autocompleteRows.size === 0 && autocompleteHighlightEl) {
+          autocompleteHighlightEl.remove();
+          autocompleteHighlightEl = null;
+        }
+      }, 350);
+    }
   }
 
   function getAutocompleteKey(item) {
@@ -407,7 +614,7 @@ export function startSearchWidget() {
     if (providerId === "calc") {
       if (!isCalcCommand) {
         isCalcCommand = true;
-        syncProviderIcon();
+        syncTargetHeader();
       }
       return;
     }
@@ -418,8 +625,7 @@ export function startSearchWidget() {
       activeProviderIdx = nextIdx;
       targetScrollPos = nextIdx;
       isTempPrefixProvider = true;
-      syncProviderIcon();
-      updateReelVisual(targetScrollPos);
+      syncTargetHeader();
     }
   }
 
@@ -428,18 +634,16 @@ export function startSearchWidget() {
     const wasCalc = isCalcCommand;
     isCalcCommand = false;
     if (!isTempPrefixProvider) {
-      if (wasCalc) syncProviderIcon();
+      if (wasCalc) syncTargetHeader();
       return;
     }
     const defaultIdx = orderedProviders.findIndex(
       (p) => p.id === lastDefaultProviderId,
     );
-    const nextIdx = defaultIdx >= 0 ? defaultIdx : 0;
     isTempPrefixProvider = false;
-    activeProviderIdx = nextIdx;
-    targetScrollPos = nextIdx;
-    syncProviderIcon();
-    updateReelVisual(targetScrollPos);
+    activeProviderIdx = defaultIdx >= 0 ? defaultIdx : 0;
+    targetScrollPos = activeProviderIdx;
+    syncTargetHeader();
   }
 
   function syncPrefixState() {
@@ -460,32 +664,40 @@ export function startSearchWidget() {
       if (!entry) return;
       const isSelected = idx === selectedSuggestionIdx;
       entry.el.classList.toggle("is-selected", isSelected);
+      entry.el.setAttribute("aria-selected", isSelected ? "true" : "false");
       if (isSelected) activeRow = entry.el;
     });
-    if (autocompleteHighlightEl) {
-      if (activeRow) {
-        const nextY = activeRow.offsetTop;
-        const nextH = activeRow.offsetHeight;
-        const wasHidden = autocompleteHighlightEl.style.opacity !== "1";
-        if (wasHidden) {
-          stopHighlightSpring();
-          highlightY = nextY;
-          highlightTargetY = nextY;
-          highlightVy = 0;
-          highlightH = nextH;
-          highlightTargetH = nextH;
-          highlightVh = 0;
-          applyHighlightTransform();
-        } else {
-          highlightTargetY = nextY;
-          highlightTargetH = nextH;
-          startHighlightSpring();
-        }
-        autocompleteHighlightEl.style.opacity = "1";
-      } else {
-        stopHighlightSpring();
-        autocompleteHighlightEl.style.opacity = "0";
-      }
+
+    if (!autocompleteHighlightEl) return;
+    if (!activeRow) {
+      autocompleteHighlightEl.style.opacity = "0";
+      stopHighlightSpring();
+      return;
+    }
+
+    const nextY = activeRow.offsetTop;
+    const nextH = activeRow.offsetHeight;
+    const isHidden =
+      autocompleteHighlightEl.style.opacity === "" ||
+      autocompleteHighlightEl.style.opacity === "0";
+    const reduceAnim = Boolean(
+      getSettings().search?.reduce_animation,
+    );
+
+    highlightTargetY = nextY;
+    highlightTargetH = nextH;
+
+    if (isHidden || reduceAnim) {
+      stopHighlightSpring();
+      highlightY = nextY;
+      highlightH = nextH;
+      highlightVy = 0;
+      highlightVh = 0;
+      applyHighlightTransform();
+      autocompleteHighlightEl.style.opacity = "1";
+    } else {
+      autocompleteHighlightEl.style.opacity = "1";
+      startHighlightSpring();
     }
   }
 
@@ -496,7 +708,7 @@ export function startSearchWidget() {
       return;
     }
     if (item.type === "calculator") {
-      badgeWrap.innerHTML = `<span class="search-autocomplete-calc-hint">${t("sp.search.calc_copy_hint")}</span>${Icons.copy || ""}`;
+      badgeWrap.innerHTML = `<span class="search_autocomplete_calc_hint">${t("sp.search.calc_copy_hint")}</span>${Icons.copy || ""}`;
       return;
     }
     const iconHtml =
@@ -505,9 +717,82 @@ export function startSearchWidget() {
         : Icons.autocompleteHistory || "";
     const countHtml =
       item.count > 1
-        ? `<span class="search-autocomplete-count">${item.count}</span>`
+        ? `<span class="search_autocomplete_count">${item.count}</span>`
         : "";
     badgeWrap.innerHTML = `${countHtml}${iconHtml}`;
+  }
+
+  function renderHighlightedTitle(titleEl, text, query) {
+    if (!titleEl) return;
+    const str = String(text || "");
+    const rawQuery = String(query || "").trim();
+    if (!rawQuery || !str) {
+      titleEl.textContent = str;
+      return;
+    }
+
+    const lowerStr = str.toLowerCase();
+    const lowerQuery = rawQuery.toLowerCase();
+    const ranges = [];
+
+    // Prefer contiguous full-query matches first; fall back to individual tokens
+    let pos = 0;
+    while (pos < lowerStr.length) {
+      const idx = lowerStr.indexOf(lowerQuery, pos);
+      if (idx === -1) break;
+      ranges.push([idx, idx + lowerQuery.length]);
+      pos = idx + lowerQuery.length;
+    }
+
+    if (ranges.length === 0) {
+      const tokens = Array.from(
+        new Set(lowerQuery.split(/\s+/).filter(Boolean)),
+      ).sort((a, b) => b.length - a.length);
+      for (const token of tokens) {
+        let tPos = 0;
+        while (tPos < lowerStr.length) {
+          const idx = lowerStr.indexOf(token, tPos);
+          if (idx === -1) break;
+          ranges.push([idx, idx + token.length]);
+          tPos = idx + token.length;
+        }
+      }
+    }
+
+    if (ranges.length === 0) {
+      titleEl.textContent = str;
+      return;
+    }
+
+    // Sort and merge overlapping intervals
+    ranges.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const merged = [ranges[0]];
+    for (let i = 1; i < ranges.length; i++) {
+      const prev = merged[merged.length - 1];
+      const curr = ranges[i];
+      if (curr[0] <= prev[1]) {
+        prev[1] = Math.max(prev[1], curr[1]);
+      } else {
+        merged.push(curr);
+      }
+    }
+
+    const frag = document.createDocumentFragment();
+    let cursor = 0;
+    for (const [start, end] of merged) {
+      if (start > cursor) {
+        frag.appendChild(document.createTextNode(str.slice(cursor, start)));
+      }
+      const mark = document.createElement("span");
+      mark.className = "search_autocomplete_match";
+      mark.textContent = str.slice(start, end);
+      frag.appendChild(mark);
+      cursor = end;
+    }
+    if (cursor < str.length) {
+      frag.appendChild(document.createTextNode(str.slice(cursor)));
+    }
+    titleEl.replaceChildren(frag);
   }
 
   function createAutocompleteRow(item, idx) {
@@ -517,16 +802,16 @@ export function startSearchWidget() {
     const key = getAutocompleteKey(item);
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = `search-autocomplete-item${isCalculator ? " is-calculator" : ""}`;
+    btn.className = `search_autocomplete_item${isCalculator ? " is-calculator" : ""}`;
     btn.dataset.index = String(idx);
     btn.dataset.key = key;
     btn.setAttribute("role", "option");
 
     const faviconWrap = document.createElement("span");
-    faviconWrap.className = "search-autocomplete-favicon";
+    faviconWrap.className = "search_autocomplete_favicon";
 
     const fallbackIcon = document.createElement("span");
-    fallbackIcon.className = "search-autocomplete-favicon-fallback";
+    fallbackIcon.className = "search_autocomplete_favicon_fallback";
     fallbackIcon.innerHTML =
       isPrefix || isFallbackSearch || isCalculator
         ? Icons[item.icon] || Icons.search || ""
@@ -537,7 +822,7 @@ export function startSearchWidget() {
       const faviconUrl = getFaviconUrl(item.url);
       if (faviconUrl) {
         const img = document.createElement("img");
-        img.className = "search-autocomplete-favicon-img";
+        img.className = "search_autocomplete_favicon_img";
         img.alt = "";
         img.loading = "lazy";
         img.addEventListener("load", () => {
@@ -553,20 +838,25 @@ export function startSearchWidget() {
     }
 
     const textWrap = document.createElement("span");
-    textWrap.className = "search-autocomplete-text";
+    textWrap.className = "search_autocomplete_text";
 
     const titleEl = document.createElement("span");
-    titleEl.className = "search-autocomplete-title";
-    titleEl.textContent = isPrefix ? item.prefix : item.title;
+    titleEl.className = "search_autocomplete_title";
+    const titleText = isPrefix ? item.prefix : item.title;
+    if (isFallbackSearch || isCalculator) {
+      titleEl.textContent = titleText;
+    } else {
+      renderHighlightedTitle(titleEl, titleText, proxy.value);
+    }
 
     const urlEl = document.createElement("span");
-    urlEl.className = "search-autocomplete-url";
+    urlEl.className = "search_autocomplete_url";
     urlEl.textContent = isPrefix ? item.title : item.displayUrl;
 
     textWrap.append(titleEl, urlEl);
 
     const badgeWrap = document.createElement("span");
-    badgeWrap.className = "search-autocomplete-badge";
+    badgeWrap.className = "search_autocomplete_badge";
     renderBadgeContent(badgeWrap, item);
 
     btn.append(faviconWrap, textWrap, badgeWrap);
@@ -602,36 +892,22 @@ export function startSearchWidget() {
     const displayItems =
       items.length > 0 ? items : [createFallbackSearchItem()];
 
-    const wasOpen = autocompleteEl.classList.contains("is-open");
-    if (!wasOpen) {
-      resetAutocompleteDom();
-    } else {
-      clearTimeout(autocompleteCloseTimer);
-      autocompleteCloseTimer = null;
-    }
-
-    const prevHeight = wasOpen ? autocompleteEl.offsetHeight : 0;
-
-    // FLIP First: snapshot current visual positions of visible non-exiting rows
     const firstRects = new Map();
-    if (wasOpen) {
-      for (const [key, entry] of autocompleteRows.entries()) {
-        if (!entry.el.classList.contains("is-exiting")) {
-          firstRects.set(key, entry.el.getBoundingClientRect());
-        }
+    for (const [key, entry] of autocompleteRows.entries()) {
+      if (!entry.el.classList.contains("is-exiting")) {
+        firstRects.set(key, entry.el.getBoundingClientRect());
       }
     }
 
     if (!autocompleteHighlightEl || !autocompleteHighlightEl.isConnected) {
       autocompleteHighlightEl = document.createElement("div");
-      autocompleteHighlightEl.className = "search-autocomplete-highlight";
+      autocompleteHighlightEl.className = "search_autocomplete_highlight";
       autocompleteHighlightEl.setAttribute("aria-hidden", "true");
       autocompleteEl.prepend(autocompleteHighlightEl);
     }
 
     const nextKeys = new Set(displayItems.map(getAutocompleteKey));
 
-    // Read all exiting geometries BEFORE mutating position:absolute so later items don't collapse upward
     const toExit = [];
     for (const [key, entry] of autocompleteRows.entries()) {
       if (nextKeys.has(key)) continue;
@@ -682,23 +958,24 @@ export function startSearchWidget() {
         entry.el.style.top = "";
         entry.el.style.left = "";
         entry.el.style.width = "";
-        // Clear any in-flight transform/opacity before measuring Last position
         entry.el.style.transition = "none";
         entry.el.style.transform = "";
         entry.el.style.opacity = "";
         entry.el.dataset.index = String(idx);
+        const titleEl = entry.el.querySelector(".search_autocomplete_title");
         if (item.type === "search" || item.type === "calculator") {
-          const titleEl = entry.el.querySelector(".search-autocomplete-title");
-          const urlEl = entry.el.querySelector(".search-autocomplete-url");
+          const urlEl = entry.el.querySelector(".search_autocomplete_url");
           const iconEl = entry.el.querySelector(
-            ".search-autocomplete-favicon-fallback",
+            ".search_autocomplete_favicon_fallback",
           );
           if (titleEl) titleEl.textContent = item.title;
           if (urlEl) urlEl.textContent = item.displayUrl;
           if (iconEl) iconEl.innerHTML = Icons[item.icon] || Icons.search || "";
+        } else if (titleEl) {
+          const titleText = item.type === "prefix" ? item.prefix : item.title;
+          renderHighlightedTitle(titleEl, titleText, proxy.value);
         }
-        // Sync source badge and grouped count in case bookmark/history status changed
-        const badgeWrap = entry.el.querySelector(".search-autocomplete-badge");
+        const badgeWrap = entry.el.querySelector(".search_autocomplete_badge");
         renderBadgeContent(badgeWrap, item);
         survivingEntries.push({ key, el: entry.el });
       } else {
@@ -710,33 +987,11 @@ export function startSearchWidget() {
       autocompleteEl.appendChild(entry.el);
     });
 
-    clearTimeout(autocompleteHeightTimer);
-
-    if (!wasOpen) {
-      // First open: populate content while closed, then animate the entire container in
-      autocompleteEl.style.transition = "";
-      autocompleteEl.style.height = "";
-      updateAutocompleteSelection();
-      void autocompleteEl.offsetHeight;
-      if (autocompleteFlipRaf) cancelAnimationFrame(autocompleteFlipRaf);
-      autocompleteFlipRaf = requestAnimationFrame(() => {
-        autocompleteFlipRaf = null;
-        autocompleteEl.classList.add("is-open");
-      });
-      return;
-    }
-
-    // Measure natural target height and Last rects without transitions
-    autocompleteEl.style.transition = "none";
-    autocompleteEl.style.height = "auto";
-    const targetHeight = autocompleteEl.offsetHeight;
-
     const lastRects = new Map();
     for (const { key, el } of survivingEntries) {
       lastRects.set(key, el.getBoundingClientRect());
     }
 
-    // Invert: apply initial transforms/opacity before painting
     for (const { key, el } of survivingEntries) {
       const first = firstRects.get(key);
       const last = lastRects.get(key);
@@ -753,26 +1008,11 @@ export function startSearchWidget() {
       el.style.transform = "scale(0.95)";
     }
 
-    if (prevHeight > 0 && Math.abs(prevHeight - targetHeight) > 0.5) {
-      autocompleteEl.style.height = `${prevHeight}px`;
-    } else {
-      autocompleteEl.style.height = "";
-    }
-
-    // Commit inverted state in a single synchronous reflow before Play
     void autocompleteEl.offsetHeight;
 
     if (autocompleteFlipRaf) cancelAnimationFrame(autocompleteFlipRaf);
     autocompleteFlipRaf = requestAnimationFrame(() => {
       autocompleteFlipRaf = null;
-      autocompleteEl.style.transition = "";
-      if (prevHeight > 0 && Math.abs(prevHeight - targetHeight) > 0.5) {
-        autocompleteEl.style.height = `${targetHeight}px`;
-        autocompleteHeightTimer = setTimeout(() => {
-          autocompleteEl.style.height = "";
-        }, 470);
-      }
-
       for (const { el } of survivingEntries) {
         el.style.transition =
           "transform 0.42s var(--expo_out), opacity 0.3s var(--ease_out)";
@@ -791,7 +1031,7 @@ export function startSearchWidget() {
 
   function scheduleAutocomplete() {
     if (!autocompleteEl) return;
-    const config = getSettings().widgets?.search?.config || {};
+    const config = getSettings().search || {};
     const useBookmarks = Boolean(config.autocomplete_bookmarks);
     const useHistory = Boolean(config.autocomplete_history);
     const limit = config.autocomplete_limit;
@@ -835,10 +1075,20 @@ export function startSearchWidget() {
           );
           if (currentTask.reqId === autocompleteReqSeq) {
             const searchItem = createFallbackSearchItem();
+            const searchScore = scoreFallbackSearch(currentTask.targetQuery);
+            const ranked = [...results];
+            const insertIdx = ranked.findIndex(
+              (item) => (item.score ?? 0) <= searchScore,
+            );
+            if (insertIdx === -1) {
+              ranked.push(searchItem);
+            } else {
+              ranked.splice(insertIdx, 0, searchItem);
+            }
             renderAutocomplete(
               currentTask.calcItem
-                ? [searchItem, currentTask.calcItem, ...results]
-                : [searchItem, ...results],
+                ? [currentTask.calcItem, ...ranked]
+                : ranked,
             );
           }
           currentTask = autocompletePendingTask;
@@ -873,6 +1123,15 @@ export function startSearchWidget() {
 
     const activeProvider =
       orderedProviders[activeProviderIdx] || orderedProviders[0];
+    if (activeProvider?.id === "calc") {
+      if (calcItem) {
+        autocompleteReqSeq += 1;
+        renderAutocomplete([calcItem]);
+      } else {
+        closeAutocomplete();
+      }
+      return;
+    }
     if (!SEARCH_ENGINE_IDS.has(activeProvider?.id)) {
       closeAutocomplete();
       return;
@@ -890,49 +1149,6 @@ export function startSearchWidget() {
 
     runAutocompleteQuery(query);
   }
-
-  function openPicker() {
-    if (isPickerOpen) return;
-    closeAutocomplete();
-    isPickerOpen = true;
-    targetScrollPos = activeProviderIdx;
-    updateReelVisual(targetScrollPos);
-    box.classList.add("is-picker-open");
-  }
-
-  function closePicker() {
-    clearTimeout(arrowAutoCloseTimer);
-    clearTimeout(wheelSnapTimer);
-    if (!isPickerOpen) return;
-    targetScrollPos = activeProviderIdx;
-    updateReelVisual(targetScrollPos);
-    isPickerOpen = false;
-    box.classList.remove("is-picker-open");
-  }
-
-  function stepProvider(delta) {
-    const base = Math.round(targetScrollPos);
-    const next = Math.max(
-      0,
-      Math.min(orderedProviders.length - 1, base + delta),
-    );
-    targetScrollPos = next;
-    applyReelPosition(true);
-  }
-
-  function flashArrow(dir) {
-    const el = dir < 0 ? arrowUpEl : arrowDownEl;
-    if (!el) return;
-    el.classList.remove("is-lit");
-    void el.offsetWidth;
-    el.classList.add("is-lit");
-    void el.offsetWidth;
-    requestAnimationFrame(() => {
-      el.classList.remove("is-lit");
-    });
-  }
-
-  buildProviderReel();
 
   function layoutCanvas() {
     const dpr = window.devicePixelRatio || 1;
@@ -1004,7 +1220,7 @@ export function startSearchWidget() {
 
   function getCaretIndexFromClick(clientX) {
     const rect = box.getBoundingClientRect();
-    const localX = clientX - rect.left - currentPadX + scrollVisualX;
+    const localX = clientX - rect.left - PAD_X + scrollVisualX;
     const text = proxy.value;
     const graphemes = getGraphemes(text);
     const positions = getGraphemeLayout(graphemes);
@@ -1033,10 +1249,7 @@ export function startSearchWidget() {
       getXForUtf16Index(graphemes, positions, caretPos) + caretGap;
     const totalW =
       positions[graphemes.length] + (text.length > 0 ? CARET_GAP : 0);
-    const boxInnerW = Math.max(
-      0,
-      box.clientWidth - currentPadX - INNER_PAD_RIGHT,
-    );
+    const boxInnerW = Math.max(0, box.clientWidth - PAD_X - INNER_PAD_RIGHT);
     const maxScroll = Math.max(0, totalW - boxInnerW);
 
     if (caretRawX - scrollTargetX > boxInnerW) {
@@ -1053,39 +1266,51 @@ export function startSearchWidget() {
     lastBlinkReset = performance.now();
   }
 
+  function getKernedGraphemePositions(str, graphemes) {
+    ctx.font = FONT;
+    const positions = [0];
+    for (let i = 0; i < graphemes.length; i++) {
+      positions.push(ctx.measureText(str.slice(0, graphemes[i].end)).width);
+    }
+    return positions;
+  }
+
   function buildPlaceholderMorph(fromStr, toStr, now) {
     const fromG = getGraphemes(fromStr);
     const toG = getGraphemes(toStr);
-    const usedTo = new Array(toG.length).fill(false);
+    const fromPos = getKernedGraphemePositions(fromStr, fromG);
+    const toPos = getKernedGraphemePositions(toStr, toG);
+
+    const pool = new Map();
+    fromG.forEach((g, i) => {
+      if (!pool.has(g.ch)) pool.set(g.ch, []);
+      pool.get(g.ch).push({ ch: g.ch, x: fromPos[i] });
+    });
+
     const moving = [];
-    const outgoing = [];
     const incoming = [];
-
-    for (const fg of fromG) {
-      const fromX = measureTextWidth(fromStr.slice(0, fg.index));
-      let matchIdx = -1;
-      for (let j = 0; j < toG.length; j++) {
-        if (!usedTo[j] && toG[j].ch === fg.ch) {
-          matchIdx = j;
-          break;
+    toG.forEach((g, j) => {
+      const bucket = pool.get(g.ch);
+      if (bucket && bucket.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let k = 0; k < bucket.length; k++) {
+          const d = Math.abs(bucket[k].x - toPos[j]);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = k;
+          }
         }
-      }
-      if (matchIdx !== -1) {
-        usedTo[matchIdx] = true;
-        const toX = measureTextWidth(toStr.slice(0, toG[matchIdx].index));
-        moving.push({ ch: fg.ch, fromX, toX });
+        const [matched] = bucket.splice(bestIdx, 1);
+        moving.push({ ch: g.ch, fromX: matched.x, toX: toPos[j] });
       } else {
-        outgoing.push({ ch: fg.ch, x: fromX });
+        incoming.push({ ch: g.ch, x: toPos[j] });
       }
-    }
+    });
 
-    for (let j = 0; j < toG.length; j++) {
-      if (!usedTo[j]) {
-        incoming.push({
-          ch: toG[j].ch,
-          x: measureTextWidth(toStr.slice(0, toG[j].index)),
-        });
-      }
+    const outgoing = [];
+    for (const bucket of pool.values()) {
+      for (const item of bucket) outgoing.push(item);
     }
 
     return { start: now, moving, outgoing, incoming };
@@ -1097,7 +1322,7 @@ export function startSearchWidget() {
 
     const nextGraphemes = getGraphemes(nextText);
 
-    if (getSettings().widgets?.search?.config?.reduce_animation) {
+    if (getSettings().search?.reduce_animation) {
       charAnims = new Array(nextGraphemes.length).fill(null);
       charOffsetX = new Array(nextGraphemes.length).fill(0);
       pendingDeletes = [];
@@ -1144,7 +1369,7 @@ export function startSearchWidget() {
     const nextPositions = getGraphemeLayout(nextGraphemes);
 
     if (prevSuffix > prefix && nextSuffix === prefix && !isComposing) {
-      const currentOriginX = OVERFLOW_X + currentPadX - scrollVisualX;
+      const currentOriginX = OVERFLOW_X + PAD_X - scrollVisualX;
       for (let i = prefix; i < prevSuffix; i++) {
         const g = prevGraphemes[i];
         pendingDeletes.push({
@@ -1186,9 +1411,14 @@ export function startSearchWidget() {
   }
 
   function draw(now) {
+    if (!isOpen) {
+      rafId = null;
+      return;
+    }
+
     const cssW = box.clientWidth + OVERFLOW_X * 2;
     const cssH = box.clientHeight + OVERFLOW_Y * 2;
-    const searchConfig = getSettings().widgets?.search?.config || {};
+    const searchConfig = getSettings().search || {};
     const reduceAnim = Boolean(searchConfig.reduce_animation);
 
     if (reduceAnim) {
@@ -1208,14 +1438,8 @@ export function startSearchWidget() {
       }
     }
 
-    const targetPadX = isFocused || isPickerOpen ? FOCUS_PAD_X : REST_PAD_X;
-    currentPadX += (targetPadX - currentPadX) * 0.24;
-    if (Math.abs(targetPadX - currentPadX) < 0.15) {
-      currentPadX = targetPadX;
-    }
-
     const dpr = window.devicePixelRatio || 1;
-    const textOriginX = OVERFLOW_X + currentPadX - scrollVisualX;
+    const textOriginX = OVERFLOW_X + PAD_X - scrollVisualX;
     const centerY = cssH / 2;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1224,7 +1448,7 @@ export function startSearchWidget() {
     ctx.font = isMathExpression ? FONT_MATH : FONT;
     ctx.textBaseline = "alphabetic";
 
-    const capAscent = ctx.measureText("H").actualBoundingBoxAscent || 11.5;
+    const capAscent = ctx.measureText("H").actualBoundingBoxAscent || 20;
     const textY = centerY + capAscent / 2;
 
     const text = proxy.value;
@@ -1281,17 +1505,17 @@ export function startSearchWidget() {
       ctx.beginPath();
       ctx.roundRect(
         textOriginX + selVisualStartX,
-        centerY - 13,
+        centerY - 17,
         selVisualEndX - selVisualStartX,
-        26,
-        6,
+        34,
+        8,
       );
       ctx.fill();
       ctx.restore();
     }
 
-    // Placeholder character-level morph (or fade-out/in when reduce_animation is enabled)
-    const placeholderTarget = text.length === 0 && !isPickerOpen ? 1 : 0;
+    // Placeholder character-level morph
+    const placeholderTarget = text.length === 0 ? 1 : 0;
     if (reduceAnim) {
       placeholderAlpha = placeholderTarget;
     } else {
@@ -1322,8 +1546,8 @@ export function startSearchWidget() {
 
     if (placeholderAlpha > 0) {
       ctx.save();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
-      const baseX = OVERFLOW_X + currentPadX;
+      ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+      const baseX = OVERFLOW_X + PAD_X;
 
       if (customPlaceholder) {
         placeholderMorph = null;
@@ -1335,28 +1559,28 @@ export function startSearchWidget() {
         ctx.globalAlpha = placeholderAlpha;
         ctx.fillText(placeholders[0], baseX, textY);
       } else if (placeholderMorph?.mode === "fade") {
-        const t = Math.min(
+        const tVal = Math.min(
           1,
           (now - placeholderMorph.start) / PLACEHOLDER_MORPH_MS,
         );
-        if (t < 0.5) {
-          ctx.globalAlpha = placeholderAlpha * (1 - t * 2);
+        if (tVal < 0.5) {
+          ctx.globalAlpha = placeholderAlpha * (1 - tVal * 2);
           ctx.fillText(placeholderMorph.fromStr, baseX, textY);
         } else {
-          ctx.globalAlpha = placeholderAlpha * ((t - 0.5) * 2);
+          ctx.globalAlpha = placeholderAlpha * ((tVal - 0.5) * 2);
           ctx.fillText(placeholderMorph.toStr, baseX, textY);
         }
-        if (t >= 1) placeholderMorph = null;
+        if (tVal >= 1) placeholderMorph = null;
       } else if (placeholderMorph) {
-        const t = Math.min(
+        const tVal = Math.min(
           1,
           (now - placeholderMorph.start) / PLACEHOLDER_MORPH_MS,
         );
-        const ease = t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+        const ease = tVal >= 1 ? 1 : 1 - Math.pow(2, -10 * tVal);
 
         for (const item of placeholderMorph.outgoing) {
           ctx.globalAlpha = placeholderAlpha * (1 - ease);
-          ctx.fillText(item.ch, baseX + item.x, textY - 6 * ease);
+          ctx.fillText(item.ch, baseX + item.x, textY - 8 * ease);
         }
         for (const item of placeholderMorph.moving) {
           ctx.globalAlpha = placeholderAlpha;
@@ -1365,10 +1589,10 @@ export function startSearchWidget() {
         }
         for (const item of placeholderMorph.incoming) {
           ctx.globalAlpha = placeholderAlpha * ease;
-          ctx.fillText(item.ch, baseX + item.x, textY + 6 * (1 - ease));
+          ctx.fillText(item.ch, baseX + item.x, textY + 8 * (1 - ease));
         }
 
-        if (t >= 1) placeholderMorph = null;
+        if (tVal >= 1) placeholderMorph = null;
       } else {
         ctx.globalAlpha = placeholderAlpha;
         ctx.fillText(
@@ -1389,8 +1613,8 @@ export function startSearchWidget() {
           activePrefixLength,
         );
         if (prefixEndX > 0) {
-          const padX = 5;
-          const pillH = 24;
+          const padX = 7;
+          const pillH = 36;
           ctx.save();
           ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
           ctx.beginPath();
@@ -1399,7 +1623,7 @@ export function startSearchWidget() {
             centerY - pillH / 2,
             prefixEndX + padX * 2,
             pillH,
-            7,
+            9,
           );
           ctx.fill();
           ctx.restore();
@@ -1422,9 +1646,9 @@ export function startSearchWidget() {
         let alpha = 1;
 
         if (anim) {
-          const t = Math.min(1, (now - anim.start) / FADE_IN_DURATION);
-          alpha = 1 - Math.pow(1 - t, 3);
-          if (t >= 1) charAnims[i] = null;
+          const tVal = Math.min(1, (now - anim.start) / FADE_IN_DURATION);
+          alpha = 1 - Math.pow(1 - tVal, 3);
+          if (tVal >= 1) charAnims[i] = null;
         } else if (reduceAnim) {
           charAnims[i] = null;
         }
@@ -1461,8 +1685,8 @@ export function startSearchWidget() {
 
     if (fallingChars.length > 0) {
       fallingChars = fallingChars.filter((item) => {
-        const t = Math.min(1, (now - item.start) / FALL_OUT_DURATION);
-        const ease = t * t;
+        const tVal = Math.min(1, (now - item.start) / FALL_OUT_DURATION);
+        const ease = tVal * tVal;
         const alpha = 1 - ease;
         const offsetY = FALL_OFFSET * ease;
         const scale = 1 - 0.1 * ease;
@@ -1479,7 +1703,7 @@ export function startSearchWidget() {
         ctx.fillText(item.ch, -item.w / 2, textY - centerY);
         ctx.restore();
 
-        return t < 1;
+        return tVal < 1;
       });
     }
 
@@ -1494,9 +1718,9 @@ export function startSearchWidget() {
       ctx.beginPath();
       ctx.roundRect(
         cx - CARET_WIDTH / 2,
-        centerY - 12,
+        centerY - 15,
         CARET_WIDTH,
-        24,
+        30,
         CARET_RADIUS,
       );
       ctx.fill();
@@ -1506,9 +1730,9 @@ export function startSearchWidget() {
     // Soft alpha fade on left/right inner edges using destination-out
     const fadeTop = OVERFLOW_Y;
     const fadeH = box.clientHeight;
-    const leftFadeStart = currentPadX - 14;
-    const leftFadeEnd = currentPadX;
-    const rightFadeW = 20;
+    const leftFadeStart = 0;
+    const leftFadeEnd = PAD_X;
+    const rightFadeW = 24;
 
     ctx.save();
     ctx.globalCompositeOperation = "destination-out";
@@ -1535,21 +1759,27 @@ export function startSearchWidget() {
     const nextDirectUrl = parseDirectUrl(proxy.value);
     if (nextDirectUrl !== directUrl) {
       directUrl = nextDirectUrl;
-      box.classList.toggle("is-direct-url", Boolean(directUrl));
+      targetEl?.classList.toggle("is-direct-url", Boolean(directUrl));
       if (directUrl && isPickerOpen) {
         closePicker();
       }
-      syncProviderIcon();
+      syncTargetHeader();
     }
     const activeProvider =
       orderedProviders[activeProviderIdx] || orderedProviders[0];
-    isMathExpression = Boolean(
+    const nextIsMath = Boolean(
       !directUrl &&
       (isCalcCommand ||
+        activeProvider?.id === "calc" ||
         (!activePrefixLength &&
+          !manualProviderOverride &&
           SEARCH_ENGINE_IDS.has(activeProvider?.id) &&
           evaluateMathExpression(proxy.value.trim()))),
     );
+    if (nextIsMath !== isMathExpression) {
+      isMathExpression = nextIsMath;
+      syncTargetHeader();
+    }
     updateCharAnimations(performance.now());
     updateScrollAndCaretTarget();
     resetBlink();
@@ -1574,56 +1804,47 @@ export function startSearchWidget() {
       return;
     }
     const provider = orderedProviders[activeProviderIdx] || orderedProviders[0];
+    if (provider?.id === "calc") {
+      const calc = evaluateMathExpression(raw);
+      if (calc) copyCalculatorResult(calc.formatted);
+      return;
+    }
     const targetUrl =
       parseDirectUrl(raw) || `${provider.url}${encodeURIComponent(raw)}`;
     openTargetUrl(targetUrl);
   }
 
-  const onBoxMousedown = (e) => {
-    if (e.button !== 0) return;
-    if (e.target.closest(".search-provider-slot, .search-provider-reel")) {
+  const onWheelStep = (e, requireClosedAutocomplete = false) => {
+    if (directUrl) return;
+    if (
+      requireClosedAutocomplete &&
+      autocompleteItems.length > 0
+    ) {
       return;
     }
-    closePicker();
-    e.preventDefault();
-    proxy.focus();
-    const idx = getCaretIndexFromClick(e.clientX);
-    isDragging = true;
-    dragAnchorIdx = idx;
-    proxy.setSelectionRange(idx, idx);
-    sync();
-  };
-
-  const onSlotClick = (e) => {
-    e.stopPropagation();
-    proxy.focus();
-  };
-  const onWheelStep = (e) => {
-    if (directUrl) return;
-    if (!isFocused && !isPickerOpen) return;
+    const delta =
+      Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     e.preventDefault();
     openPicker();
-    if (e.deltaY === 0) return;
-    flashArrow(e.deltaY < 0 ? -1 : 1);
+    if (delta === 0) return;
+    flashArrow(delta < 0 ? -1 : 1);
 
-    if (Math.abs(e.deltaY) >= 50) {
-      // Discrete mouse wheel notch: step by exact integer to avoid overshoot/snap-back
+    if (Math.abs(delta) >= 50) {
       clearTimeout(wheelSnapTimer);
       targetScrollPos = Math.max(
         0,
         Math.min(
           orderedProviders.length - 1,
-          Math.round(targetScrollPos) + Math.sign(e.deltaY),
+          Math.round(targetScrollPos) + Math.sign(delta),
         ),
       );
       applyReelPosition();
       clearTimeout(arrowAutoCloseTimer);
       arrowAutoCloseTimer = setTimeout(() => closePicker(), 1200);
     } else {
-      // Fine trackpad gesture: accumulate smoothly and snap after idle
       targetScrollPos = Math.max(
         0,
-        Math.min(orderedProviders.length - 1, targetScrollPos + e.deltaY / 72),
+        Math.min(orderedProviders.length - 1, targetScrollPos + delta / 72),
       );
       applyReelPosition();
       clearTimeout(wheelSnapTimer);
@@ -1636,47 +1857,67 @@ export function startSearchWidget() {
     }
   };
 
-  const onWindowMousemove = (e) => {
+  targetEl?.addEventListener("mouseleave", () => {
+    closePicker();
+  });
+  targetEl?.addEventListener("wheel", (e) => onWheelStep(e, false), {
+    passive: false,
+  });
+  box.addEventListener("wheel", (e) => onWheelStep(e, true), {
+    passive: false,
+  });
+
+  box.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    if (isPickerOpen) closePicker();
+    isDragging = true;
+    const idx = getCaretIndexFromClick(e.clientX);
+    dragAnchorIdx = idx;
+    proxy.focus();
+    proxy.setSelectionRange(idx, idx);
+    sync();
+  });
+
+  window.addEventListener("mousemove", (e) => {
     if (!isDragging) return;
-    const curIdx = getCaretIndexFromClick(e.clientX);
-    const start = Math.min(dragAnchorIdx, curIdx);
-    const end = Math.max(dragAnchorIdx, curIdx);
-    const dir = curIdx < dragAnchorIdx ? "backward" : "forward";
+    const idx = getCaretIndexFromClick(e.clientX);
+    const start = Math.min(dragAnchorIdx, idx);
+    const end = Math.max(dragAnchorIdx, idx);
+    const dir = idx < dragAnchorIdx ? "backward" : "forward";
     proxy.setSelectionRange(start, end, dir);
     sync();
-  };
+  });
 
-  const onWindowMouseup = () => {
+  window.addEventListener("mouseup", () => {
     isDragging = false;
-  };
+  });
 
-  const onBoxFocus = () => proxy.focus();
-  const onProxyFocus = () => {
+  proxy.addEventListener("focus", () => {
     isFocused = true;
-    box.classList.add("is-focused");
-    const cfg = getSettings().widgets?.search?.config || {};
+    const cfg = getSettings().search || {};
     warmAutocompleteCache({
       bookmarks: Boolean(cfg.autocomplete_bookmarks),
       history: Boolean(cfg.autocomplete_history),
     });
     sync();
     scheduleAutocomplete();
-  };
-  const onProxyBlur = () => {
+  });
+
+  proxy.addEventListener("blur", () => {
     isFocused = false;
-    box.classList.remove("is-focused");
     closePicker();
     closeAutocomplete();
-  };
-  const onProxyInput = () => {
+  });
+
+  proxy.addEventListener("input", () => {
+    manualProviderOverride = false;
     sync();
     scheduleAutocomplete();
-  };
-  const onProxyKeydown = (e) => {
+  });
+
+  proxy.addEventListener("keydown", (e) => {
     resetBlink();
-    const isAutocompleteOpen =
-      autocompleteItems.length > 0 &&
-      autocompleteEl?.classList.contains("is-open");
+    const isAutocompleteOpen = autocompleteItems.length > 0;
 
     if (e.key === "Tab" && isAutocompleteOpen && !isComposing) {
       e.preventDefault();
@@ -1704,45 +1945,48 @@ export function startSearchWidget() {
       return;
     }
 
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-      if (isAutocompleteOpen) {
-        e.preventDefault();
-        const delta = e.key === "ArrowDown" ? 1 : -1;
-        const count = autocompleteItems.length;
-        selectedSuggestionIdx =
-          selectedSuggestionIdx < 0
-            ? delta > 0
-              ? 0
-              : count - 1
-            : (selectedSuggestionIdx + delta + count) % count;
-        selectionSource = "keyboard";
-        updateAutocompleteSelection();
-        return;
-      }
-      if (directUrl) return;
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && isAutocompleteOpen) {
+      e.preventDefault();
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const count = autocompleteItems.length;
+      selectedSuggestionIdx =
+        selectedSuggestionIdx < 0
+          ? delta > 0
+            ? 0
+            : count - 1
+          : (selectedSuggestionIdx + delta + count) % count;
+      selectionSource = "keyboard";
+      updateAutocompleteSelection();
+      return;
+    }
+
+    if (
+      (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+      (isPickerOpen || (e.ctrlKey && !e.altKey && !e.shiftKey)) &&
+      !directUrl
+    ) {
       e.preventDefault();
       openPicker();
-      const dir = e.key === "ArrowDown" ? 1 : -1;
+      const dir = e.key === "ArrowRight" ? 1 : -1;
       stepProvider(dir);
       flashArrow(dir);
       clearTimeout(arrowAutoCloseTimer);
       arrowAutoCloseTimer = setTimeout(() => closePicker(), 1800);
       return;
     }
-    if (e.key === "Escape") {
-      if (isAutocompleteOpen) {
-        e.preventDefault();
-        closeAutocomplete();
-        return;
-      }
+
+    if (e.key === "Enter" && !isComposing) {
+      e.preventDefault();
       if (isPickerOpen) {
-        e.preventDefault();
+        activeProviderIdx = Math.max(
+          0,
+          Math.min(orderedProviders.length - 1, Math.round(targetScrollPos)),
+        );
+        targetScrollPos = activeProviderIdx;
+        syncTargetHeader();
         closePicker();
         return;
       }
-    }
-    if (e.key === "Enter" && !isComposing) {
-      e.preventDefault();
       if (isAutocompleteOpen && selectedSuggestionIdx >= 0) {
         const chosen = autocompleteItems[selectedSuggestionIdx];
         if (chosen?.type === "prefix") {
@@ -1762,55 +2006,260 @@ export function startSearchWidget() {
           return;
         }
       }
-      if (isPickerOpen) {
-        activeProviderIdx = Math.max(
-          0,
-          Math.min(orderedProviders.length - 1, Math.round(targetScrollPos)),
-        );
-        syncProviderIcon();
-        closePicker();
-      } else {
-        submitSearch();
-      }
+      submitSearch();
       return;
     }
+
     if (isPickerOpen && e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
       closePicker();
     }
-  };
-  const onCompStart = () => {
+  });
+
+  proxy.addEventListener("compositionstart", () => {
     isComposing = true;
-  };
-  const onCompEnd = () => {
+  });
+  proxy.addEventListener("compositionend", () => {
     isComposing = false;
     sync();
-  };
-  const onSelectionChange = () => {
+  });
+  document.addEventListener("selectionchange", () => {
     if (document.activeElement === proxy) sync();
-  };
-  const onResize = () => {
+  });
+
+  autocompleteEl?.addEventListener("mouseleave", () => {
+    if (selectionSource !== "mouse") return;
+    selectedSuggestionIdx = -1;
+    selectionSource = null;
+    updateAutocompleteSelection();
+  });
+
+  stage?.addEventListener("click", (e) => {
+    const target = e.target;
+    if (
+      !box.contains(target) &&
+      !autocompleteEl?.contains(target) &&
+      !rootEl.querySelector("#search_target")?.contains(target)
+    ) {
+      closeSystemSearch();
+    }
+  });
+
+  const ro = new ResizeObserver(() => {
+    if (!isOpen) return;
     layoutCanvas();
     updateScrollAndCaretTarget();
+  });
+  ro.observe(box);
+
+  subscribe("search", (searchCfg) => {
+    const nextDefault = searchCfg?.provider || SEARCH_ENGINES[0].id;
+    if (nextDefault !== lastDefaultProviderId) {
+      lastDefaultProviderId = nextDefault;
+      if (!isTempPrefixProvider) {
+        activeProviderIdx = findProviderIdx(nextDefault);
+        targetScrollPos = activeProviderIdx;
+        syncTargetHeader();
+      }
+    }
+  });
+
+  buildProviderReel();
+
+  return {
+    handleEscape() {
+      if (isPickerOpen) {
+        closePicker();
+        return true;
+      }
+      return false;
+    },
+    onOpen({ preview = false } = {}) {
+      layoutCanvas();
+      measureItemOffsets();
+      syncTargetHeader();
+      lastPlaceholderSwitch = performance.now();
+      placeholderMorph = null;
+      if (!rafId) {
+        rafId = requestAnimationFrame(draw);
+      }
+      if (!preview) {
+        proxy.focus({ preventScroll: true });
+        requestAnimationFrame(() => {
+          if (isOpen) proxy.focus({ preventScroll: true });
+        });
+      }
+    },
+    onClose() {
+      isFocused = false;
+      isDragging = false;
+      isComposing = false;
+      proxy.value = "";
+      proxy.blur();
+      prevText = "";
+      prevGraphemes = [];
+      charAnims = [];
+      charOffsetX = [];
+      pendingDeletes = [];
+      fallingChars = [];
+      scrollTargetX = 0;
+      scrollVisualX = 0;
+      caretVisualX = 0;
+      caretRawTargetX = 0;
+      selVisualAlpha = 0;
+      directUrl = null;
+      isMathExpression = false;
+      isCalcCommand = false;
+      manualProviderOverride = false;
+      activePrefixLength = 0;
+      isTempPrefixProvider = false;
+      const defaultIdx = orderedProviders.findIndex(
+        (p) => p.id === lastDefaultProviderId,
+      );
+      activeProviderIdx = defaultIdx >= 0 ? defaultIdx : 0;
+      targetScrollPos = activeProviderIdx;
+      closePicker();
+      syncTargetHeader();
+      closeAutocomplete();
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    },
   };
+}
 
-  const onAutocompleteMouseleave = () => {
-    if (selectionSource !== "mouse") return;
-    selectedSuggestionIdx = autocompleteItems.length > 0 ? 0 : -1;
-    selectionSource = autocompleteItems.length > 0 ? "auto" : null;
-    updateAutocompleteSelection();
-  };
+function ensureOverlayMounted() {
+  if (!overlayEl) {
+    overlayEl = document.getElementById("search_overlay");
+  }
+  if (!overlayEl || overlayEl.dataset.mounted === "true") return overlayEl;
 
-  const onDocumentKeydown = (e) => {
-    if (isFocused || e.defaultPrevented || e.isComposing || isComposing) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!/^[\p{L}\p{N}/]$/u.test(e.key)) return;
-    if (!box.isConnected || box.offsetParent === null) return;
+  overlayEl.innerHTML = overlayHtml;
+  overlayEl.dataset.mounted = "true";
+  translateDOM(overlayEl);
+  renderIcons(overlayEl);
 
-    const activeEl = document.activeElement;
+  const backdrop = overlayEl.querySelector("#search_overlay_backdrop");
+  backdrop?.addEventListener("click", () => {
+    closeSystemSearch();
+  });
+
+  engine = createSearchEngine(overlayEl);
+
+  // Force reflow before removing preload so the first open animates smoothly
+  void overlayEl.offsetWidth;
+  overlayEl.classList.remove("preload");
+  return overlayEl;
+}
+
+/**
+ * Returns whether the integrated system search overlay is currently open.
+ * @returns {boolean}
+ */
+export function isSystemSearchOpen() {
+  return isOpen;
+}
+
+/**
+ * Opens the integrated full-screen system search overlay.
+ */
+export function openSystemSearch({ preview = false } = {}) {
+  if (!preview && !isSearchEnabled()) return;
+  if (isOpen) {
+    overlayEl?.classList.toggle("is-preview", Boolean(preview));
+    return;
+  }
+
+  // Close competing full-screen panels before opening search (skip during Settings WYSIWYG preview)
+  if (!preview) {
+    window.wallpaperSwitcher?.close?.();
+    const settingWrapper = document.getElementById("setting_wrapper");
+    if (settingWrapper?.classList.contains("setting_wrapper_opened")) {
+      document
+        .getElementById("setting_close_btn")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    }
+  }
+
+  const el = ensureOverlayMounted();
+  if (!el) return;
+
+  resetNavigatingState();
+  syncBackdropStyles();
+  isOpen = true;
+  el.classList.toggle("is-preview", Boolean(preview));
+  el.classList.add("is-open");
+  document.body.classList.add("search_overlay_ready", "search_overlay_opened");
+  document
+    .getElementById("action_buttons")
+    ?.classList.add("search_overlay_opened");
+  engine?.onOpen({ preview });
+}
+
+/**
+ * Closes the integrated full-screen system search overlay.
+ */
+export function closeSystemSearch() {
+  if (!isOpen) return;
+
+  resetNavigatingState();
+  isOpen = false;
+  overlayEl?.classList.remove("is-open", "is-preview");
+  document.body.classList.remove("search_overlay_opened");
+  document
+    .getElementById("action_buttons")
+    ?.classList.remove("search_overlay_opened");
+  engine?.onClose();
+}
+
+/**
+ * Toggles the integrated full-screen system search overlay.
+ */
+export function toggleSystemSearch() {
+  if (isOpen) {
+    closeSystemSearch();
+  } else {
+    openSystemSearch();
+  }
+}
+
+/**
+ * Initializes the integrated system search trigger button, keyboard dismissal,
+ * and reactive settings synchronization.
+ */
+export function initSystemSearch() {
+  if (initialized) return;
+  initialized = true;
+
+  syncActionButtonVisibility();
+  window.addEventListener("pageshow", resetNavigatingState);
+  subscribe("search", () => {
+    syncActionButtonVisibility();
+    syncBackdropStyles();
+  });
+
+  const toggleBtn = document.getElementById("search_toggle_btn");
+  toggleBtn?.addEventListener("click", () => {
+    toggleSystemSearch();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && isOpen) {
+      e.preventDefault();
+      if (engine?.handleEscape?.()) return;
+      closeSystemSearch();
+      return;
+    }
+
+    if (isOpen || !isSearchEnabled()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.key.length !== 1 || e.key === " ") return;
+
+    const target = e.target;
     if (
-      activeEl &&
-      (activeEl.isContentEditable ||
-        activeEl.closest("input, textarea, select, [contenteditable='true']"))
+      target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        target.closest("input, textarea, select, [contenteditable]"))
     ) {
       return;
     }
@@ -1819,104 +2268,14 @@ export function startSearchWidget() {
       document
         .getElementById("setting_wrapper")
         ?.classList.contains("setting_wrapper_opened") ||
-      document
-        .getElementById("wallpaper_switcher")
-        ?.classList.contains("active") ||
+      document.querySelector(".wallpaper_switcher.active, .dialog_root") ||
       document
         .getElementById("widgets_container")
-        ?.classList.contains("edit-mode") ||
-      document.querySelector(
-        ".dialog_overlay.visible, .ui_drawer.is-open, .modal.visible",
-      )
+        ?.classList.contains("edit-mode")
     ) {
       return;
     }
 
-    const end = proxy.value.length;
-    proxy.focus({ preventScroll: true });
-    proxy.setSelectionRange(end, end);
-  };
-
-  box.addEventListener("mousedown", onBoxMousedown);
-  box.addEventListener("focus", onBoxFocus);
-  box.addEventListener("wheel", onWheelStep, { passive: false });
-  providerSlot?.addEventListener("click", onSlotClick);
-  autocompleteEl?.addEventListener("mouseleave", onAutocompleteMouseleave);
-  proxy.addEventListener("focus", onProxyFocus);
-  proxy.addEventListener("blur", onProxyBlur);
-  proxy.addEventListener("input", onProxyInput);
-  proxy.addEventListener("keyup", sync);
-  proxy.addEventListener("keydown", onProxyKeydown);
-  proxy.addEventListener("compositionstart", onCompStart);
-  proxy.addEventListener("compositionend", onCompEnd);
-  proxy.addEventListener("compositionupdate", sync);
-  window.addEventListener("mousemove", onWindowMousemove);
-  window.addEventListener("mouseup", onWindowMouseup);
-  document.addEventListener("keydown", onDocumentKeydown);
-  window.addEventListener("resize", onResize);
-  document.addEventListener("selectionchange", onSelectionChange);
-
-  const ro = new ResizeObserver(onResize);
-  ro.observe(box);
-
-  layoutCanvas();
-  updateScrollAndCaretTarget();
-  caretVisualX = caretRawTargetX;
-  scrollVisualX = scrollTargetX;
-  rafId = requestAnimationFrame(draw);
-
-  const unsubWidgets = subscribe("widgets", (widgets) => {
-    const nextId = widgets?.search?.config?.provider;
-    if (!nextId || nextId === lastDefaultProviderId) return;
-    lastDefaultProviderId = nextId;
-    const nextOrder = buildOrderedProviders(nextId);
-    orderedProviders = nextOrder.providers;
-    activeProviderIdx = nextOrder.defaultIndex;
-    targetScrollPos = nextOrder.defaultIndex;
-    buildProviderReel();
+    openSystemSearch();
   });
-
-  cleanupSearchFn = () => {
-    unsubWidgets();
-    if (rafId) cancelAnimationFrame(rafId);
-    stopHighlightSpring();
-    clearTimeout(arrowAutoCloseTimer);
-    clearTimeout(wheelSnapTimer);
-    clearTimeout(autocompleteHeightTimer);
-    clearTimeout(autocompleteCloseTimer);
-    if (autocompleteFlipRaf) cancelAnimationFrame(autocompleteFlipRaf);
-    for (const entry of autocompleteRows.values()) {
-      clearTimeout(entry.exitTimer);
-    }
-    autocompleteRows.clear();
-    ro.disconnect();
-    box.removeEventListener("mousedown", onBoxMousedown);
-    box.removeEventListener("focus", onBoxFocus);
-    box.removeEventListener("wheel", onWheelStep);
-    providerSlot?.removeEventListener("click", onSlotClick);
-    autocompleteEl?.removeEventListener("mouseleave", onAutocompleteMouseleave);
-    proxy.removeEventListener("focus", onProxyFocus);
-    proxy.removeEventListener("blur", onProxyBlur);
-    proxy.removeEventListener("input", onProxyInput);
-    proxy.removeEventListener("keyup", sync);
-    proxy.removeEventListener("keydown", onProxyKeydown);
-    proxy.removeEventListener("compositionstart", onCompStart);
-    proxy.removeEventListener("compositionend", onCompEnd);
-    proxy.removeEventListener("compositionupdate", sync);
-    window.removeEventListener("mousemove", onWindowMousemove);
-    window.removeEventListener("mouseup", onWindowMouseup);
-    document.removeEventListener("keydown", onDocumentKeydown);
-    window.removeEventListener("resize", onResize);
-    document.removeEventListener("selectionchange", onSelectionChange);
-  };
-}
-
-/**
- * Stop the Search widget loop and clean up all bound listeners.
- */
-export function stopSearchWidget() {
-  if (cleanupSearchFn) {
-    cleanupSearchFn();
-    cleanupSearchFn = null;
-  }
 }

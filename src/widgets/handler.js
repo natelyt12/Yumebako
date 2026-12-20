@@ -1,8 +1,10 @@
 import { getSettings, saveSettings, subscribe } from "/src/core/storageHandler.js";
 import { startClockUpdates, stopClockUpdates, initClockSettings } from "/src/widgets/clock/clock.js";
 import { startWeatherUpdates, stopWeatherUpdates } from "/src/widgets/weather/weather.js";
-import { startSearchWidget, stopSearchWidget } from "/src/widgets/search/search.js";
-import { initSearchSettings } from "/src/widgets/search/setting.js";
+import { startSearchWidget, stopSearchWidget } from "/src/search/widget/search.js";
+import { syncSearchSidebarPlacement } from "/src/search/setting.js";
+import { showConfirm } from "/src/core/ui.js";
+import { t } from "/src/core/i18n.js";
 import { makeWidgetsDraggable, syncWidgetEditMode } from "./editmode.js";
 
 /** @typedef {import("/src/core/storageHandler.js").WidgetPositionConfig} WidgetPositionConfig */
@@ -80,11 +82,16 @@ export function applyWidgetPositionStyles(widget, pos) {
 
 import clockHtml from "./clock/clock.html?raw";
 import weatherHtml from "./weather/weather.html?raw";
-import searchHtml from "./search/search.html?raw";
+import searchHtml from "/src/search/widget/search.html?raw";
 import "./editmode.css";
 import "./clock/clock.css";
 import "./weather/weather.css";
-import "./search/search.css";
+import "/src/search/widget/search.css";
+
+function isSearchWidgetActive(settings = getSettings()) {
+    const s = settings.search || {};
+    return s.enabled !== false && s.mode === "widget";
+}
 
 export async function initWidget() {
     const isEnabled = getSettings().widgets?.enabled !== false;
@@ -123,7 +130,7 @@ export async function initWidget() {
         container.insertAdjacentHTML("beforeend", weatherHtml);
         loadedCount++;
     }
-    if (getSettings().widgets?.search?.enabled !== false) {
+    if (isSearchWidgetActive()) {
         container.insertAdjacentHTML("beforeend", searchHtml);
         loadedCount++;
     }
@@ -229,7 +236,7 @@ export async function initWidget() {
     makeWidgetsDraggable(container);
     if (getSettings().widgets?.clock?.enabled !== false || getSettings().widgets?.date?.enabled !== false || getSettings().widgets?.lunar?.enabled !== false) startClockUpdates();
     if (getSettings().widgets?.weather?.enabled !== false) startWeatherUpdates();
-    if (getSettings().widgets?.search?.enabled !== false) startSearchWidget();
+    if (isSearchWidgetActive()) startSearchWidget();
 }
 
 function cleanupWidget() {
@@ -259,7 +266,6 @@ export async function initSettings() {
     // Initialize specific widget settings
 
     initClockSettings();
-    initSearchSettings();
 }
 
 /**
@@ -270,6 +276,20 @@ function syncWidgetToggle() {
     if (!widgetCheckbox) return;
 
     let prevEnabled = null;
+    let prevWidgetSearchActive = isSearchWidgetActive();
+
+    subscribe("search", () => {
+        const settings = getSettings();
+        const nextWidgetSearchActive = isSearchWidgetActive(settings);
+        if (prevWidgetSearchActive !== nextWidgetSearchActive) {
+            prevWidgetSearchActive = nextWidgetSearchActive;
+            if (settings.widgets?.enabled !== false) {
+                reloadWidgets();
+            }
+        }
+        syncSearchSidebarPlacement();
+        updateSidebarDividerVisibility(settings);
+    });
 
     subscribe("widgets", (widgets) => {
         const enabled = widgets?.enabled !== false;
@@ -295,14 +315,21 @@ function syncWidgetToggle() {
         } else {
             updateSidebarTabVisibility("time", widgets?.clock?.enabled !== false);
             updateSidebarTabVisibility("weather", widgets?.weather?.enabled !== false);
-            updateSidebarTabVisibility("search", widgets?.search?.enabled !== false);
+            syncSearchSidebarPlacement();
         }
+        syncSearchSidebarPlacement();
+        updateSidebarDividerVisibility(getSettings());
 
         if (!enabled) {
             const activeTab = document.querySelector(".nav_item.active");
             if (activeTab) {
                 const activeTabId = activeTab.getAttribute("data-tab");
-                if (activeTabId === "time" || activeTabId === "weather" || activeTabId === "search") {
+                const isSearchInWidgets = getSettings().search?.mode === "widget";
+                if (
+                    activeTabId === "time" ||
+                    activeTabId === "weather" ||
+                    (activeTabId === "search" && isSearchInWidgets)
+                ) {
                     const widgetsTab = document.querySelector('.nav_item[data-tab="widgets"]');
                     if (widgetsTab) {
                         widgetsTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -312,9 +339,44 @@ function syncWidgetToggle() {
         }
     });
 
-    widgetCheckbox.onchange = (e) => {
-        saveSettings({ widgets: { ...getSettings().widgets, enabled: e.target.checked } });
+    widgetCheckbox.onchange = async (e) => {
+        const nextEnabled = e.target.checked;
+        const settings = getSettings();
+        if (!nextEnabled && isSearchWidgetActive(settings)) {
+            const switchToIntegrated = await showConfirm(
+                t("sp.widgets.disable_search_widget_msg"),
+                {
+                    title: t("sp.widgets.disable_search_widget_title"),
+                    okText: t("sp.widgets.disable_search_widget_ok"),
+                    cancelText: t("sp.widgets.disable_search_widget_cancel"),
+                    width: "460px",
+                },
+            );
+            if (switchToIntegrated) {
+                saveSettings({
+                    search: { ...settings.search, mode: "integrated" },
+                    widgets: {
+                        ...settings.widgets,
+                        enabled: false,
+                        search: { ...settings.widgets?.search, enabled: false },
+                    },
+                });
+                return;
+            }
+        }
+        saveSettings({ widgets: { ...settings.widgets, enabled: nextEnabled } });
     };
+}
+
+function updateSidebarDividerVisibility(settings = getSettings()) {
+    const divider = document.getElementById("widget_subtabs_divider");
+    if (!divider) return;
+    const globalEnabled = settings.widgets?.enabled !== false;
+    const hasAnySubTab =
+        settings.widgets?.clock?.enabled !== false ||
+        settings.widgets?.weather?.enabled !== false ||
+        isSearchWidgetActive(settings);
+    divider.classList.toggle("is_collapsed", !(globalEnabled && hasAnySubTab));
 }
 
 function updateSidebarTabVisibility(tabId, isVisible) {
@@ -332,14 +394,7 @@ function updateSidebarTabVisibility(tabId, isVisible) {
         }
     }
 
-    const divider = document.getElementById("widget_subtabs_divider");
-    if (divider) {
-        const hasAnySubTab =
-            settings.widgets?.clock?.enabled !== false ||
-            settings.widgets?.weather?.enabled !== false ||
-            settings.widgets?.search?.enabled !== false;
-        divider.classList.toggle("is_collapsed", !(globalEnabled && hasAnySubTab));
-    }
+    updateSidebarDividerVisibility(settings);
 }
 
 function syncIndividualWidgetToggles() {
@@ -395,13 +450,37 @@ function syncIndividualWidgetToggles() {
 
     const searchToggle = document.getElementById("widget_search_enabled");
     if (searchToggle) {
-        subscribe("widgets", (widgets) => {
-            const enabled = widgets?.search?.enabled !== false;
-            searchToggle.checked = enabled;
-            updateSidebarTabVisibility("search", enabled);
-        });
+        const syncWidgetSearchToggle = () => {
+            searchToggle.checked = isSearchWidgetActive();
+            syncSearchSidebarPlacement();
+            updateSidebarDividerVisibility();
+        };
+        syncWidgetSearchToggle();
+        subscribe("search", syncWidgetSearchToggle);
+        subscribe("widgets", syncWidgetSearchToggle);
         searchToggle.onchange = async (e) => {
-            saveSettings({ widgets: { ...getSettings().widgets, search: { ...getSettings().widgets?.search, enabled: e.target.checked } } });
+            const settings = getSettings();
+            const checked = e.target.checked;
+            if (checked) {
+                saveSettings({
+                    search: { ...settings.search, enabled: true, mode: "widget" },
+                    widgets: {
+                        ...settings.widgets,
+                        search: { ...settings.widgets?.search, enabled: true },
+                    },
+                });
+            } else {
+                saveSettings({
+                    search: {
+                        ...settings.search,
+                        enabled: settings.search?.mode === "widget" ? false : settings.search?.enabled,
+                    },
+                    widgets: {
+                        ...settings.widgets,
+                        search: { ...settings.widgets?.search, enabled: false },
+                    },
+                });
+            }
             await reloadWidgets();
         };
     }

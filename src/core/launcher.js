@@ -9,6 +9,7 @@ import {
 } from "../wallpaper/backend/index.js";
 import "../wallpaper/frontend/wallpaper.css";
 import { initWidget } from "../widgets/handler.js";
+import { initSystemSearch, closeSystemSearch } from "../search/index.js";
 import { initAppUtils } from "../settings/system/apputils.js";
 import { renderIcons } from "./icon.js";
 import { initButtons } from "./ui/button.js";
@@ -102,29 +103,35 @@ export async function start() {
   // Ch? c? DataControl v? i18n s?n s?ng tr??c khi d?ng Switcher (T?ng 1)
   await Promise.all([dataControlPromise, widgetPromise]);
 
-  // 4. Register Lazy Loading Wallpaper Switcher listeners
+  // 4. Initialize integrated System Search
+  initSystemSearch();
+
+  // 5. Register Lazy Loading Wallpaper Switcher listeners
   const wallpaperToggleBtn = document.getElementById("wallpaper_toggle_btn");
   if (wallpaperToggleBtn) {
     wallpaperToggleBtn.addEventListener("click", async () => {
+      closeSystemSearch();
       const alreadyLoaded = Boolean(window.wallpaperSwitcher);
       const sw = await loadWallpaperSwitcher();
       if (!alreadyLoaded) sw.open();
     });
   }
 
-  // 5. Register Lazy Loading settings listeners
+  // 6. Register Lazy Loading settings listeners
   const toggleBtn = document.getElementById("setting_toggle_btn");
   if (toggleBtn) {
     toggleBtn.addEventListener("click", () => {
+      closeSystemSearch();
       window.wallpaperSwitcher?.close();
       loadSettingsPanel();
     });
   }
 
-  // 6. Register global shortcuts Alt+C (Settings) and Alt+X (Wallpaper Switcher)
+  // 7. Register global shortcuts Alt+C (Settings) and Alt+X (Wallpaper Switcher)
   document.addEventListener("keydown", async (e) => {
     if (e.altKey && e.code === "KeyX") {
       e.preventDefault();
+      closeSystemSearch();
       if (!window.wallpaperSwitcher) {
         const sw = await loadWallpaperSwitcher();
         sw.open();
@@ -139,6 +146,7 @@ export async function start() {
 
     if (e.altKey && e.code === "KeyC") {
       e.preventDefault();
+      closeSystemSearch();
       const wrapper = document.getElementById("setting_wrapper");
       const isOpen =
         wrapper && wrapper.classList.contains("setting_wrapper_opened");

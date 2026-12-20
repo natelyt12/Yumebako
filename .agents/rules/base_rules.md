@@ -40,6 +40,7 @@ These are the rules the agent must always keep in mind when coding a new feature
 - **`src/wallpaper/backend/`**: Wallpaper data, providers, renderer, and effect engines. Keep implementation behavior here; do not put editor markup/styles here.
 - **`src/wallpaper/frontend/`**: Wallpaper Switcher and customization UI. Each Customize panel owns an `index.js`, `template.html`, and `style.css`; shared layout belongs in `frontend/customize/shared.css`.
 - **`src/wallpaper/`**: Public facade joining the backend and frontend. Shared infrastructure such as `src/core/storageHandler.js` and `src/core/db.js` stays in `src/core/`.
-- **`src/widgets/`**: Startpage widgets. Each widget is self-contained with its own JS, HTML template, CSS, and settings markup.
+- **`src/search/`**: Unified Search domain (`core/` for shared providers/autocomplete/calculator/icons, `integrated/` for the full-screen overlay, `widget/` for the startpage widget surface, plus shared `setting.html`/`setting.js`).
+- **`src/widgets/`**: Startpage widgets (`clock`, `weather`, etc.), each self-contained with its own JS, HTML template, CSS, and settings markup, plus `handler.js` orchestrating widget mounting (including `src/search/widget/`).
 - **`src/settings/`**: Manages app-wide settings modal interactions, tab navigation, and system diagnostics/maintenance. Wallpaper editor panels and their templates/styles belong under `src/wallpaper/`; do not import wallpaper UI modules from Settings.
 - **`public/locales/`**: Must remain strictly synchronized between `en.json` and `vi.json`.

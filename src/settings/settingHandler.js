@@ -10,13 +10,14 @@ import { t, translateDOM } from "/src/core/i18n.js";
 import { initAppUtils, initDebugSettings } from "/src/settings/system/index.js";
 
 import { initWeatherSettings } from "/src/widgets/weather/weather.js";
+import { initSearchSettings } from "/src/search/index.js";
 import { getSettings, saveSettings } from "/src/core/storageHandler.js";
 import { initSettings as initWidgetSettings } from "/src/widgets/handler.js";
 
 import settingsHtml from "./settings.html?raw";
 import clockSettingHtml from "/src/widgets/clock/setting.html?raw";
 import weatherSettingHtml from "/src/widgets/weather/setting.html?raw";
-import searchSettingHtml from "/src/widgets/search/setting.html?raw";
+import searchSettingHtml from "/src/search/setting.html?raw";
 import "./settings.css";
 
 export async function initSettingsLauncher() {
@@ -64,6 +65,7 @@ export async function initSettingsLauncher() {
     // --- 3. INIT FEATURES ---
 
     initAppUtils();
+    initSearchSettings();
     initWeatherSettings();
 
     initWidgetSettings();
