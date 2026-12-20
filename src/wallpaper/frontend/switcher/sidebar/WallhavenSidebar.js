@@ -63,14 +63,12 @@ export function createWallhavenSidebar({ dataControl, sidebar }) {
             <span class="source_sidebar_section_title" data-i18n="wallpaper_switcher.clear_history_section"></span>
             <button type="button" class="btn" id="wh_sidebar_btn_clear_history" data-variant="danger">
                 <i data-icon="trash"></i>
-                <div class="btn_body">
-                    <span class="btn_title" data-i18n="wallpaper_switcher.clear_history"></span>
-                    <span class="btn_desc" data-i18n="wallpaper_switcher.clear_history_desc"></span>
-                </div>
+                <span class="btn_title" data-i18n="wallpaper_switcher.clear_history"></span>
             </button>
+            <span class="tooltip" data-i18n="wallpaper_switcher.clear_history_desc"></span>
         </div>
         <div class="source_sidebar_actions">
-            <button type="button" class="btn" id="wh_sidebar_btn_reset">
+            <button type="button" class="btn" id="wh_sidebar_btn_reset" data-hold>
                 <span data-i18n="common.reset"></span>
             </button>
             <button type="button" class="btn" id="wh_sidebar_btn_apply">
@@ -200,6 +198,7 @@ export function createWallhavenSidebar({ dataControl, sidebar }) {
         okText: t("wallpaper_switcher.clear_history"),
         cancelText: t("common.cancel"),
         isDanger: true,
+        okHold: true,
       },
     );
     if (!confirmed) return;
@@ -217,15 +216,7 @@ export function createWallhavenSidebar({ dataControl, sidebar }) {
     }
   });
 
-  resetBtn.addEventListener("click", async () => {
-    const confirmed = await confirmReset(
-      t(
-        "sp.api.wallhaven.reset_confirm_msg",
-        "Bạn có chắc muốn đặt lại cài đặt tìm kiếm Wallhaven về mặc định?",
-      ),
-    );
-    if (!confirmed) return;
-
+  resetBtn.addEventListener("click", () => {
     queryInput.value = "";
     setCategoriesFromBinary("010");
     setDropdownValue(resSelect, "any");

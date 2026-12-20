@@ -10,9 +10,9 @@
     position: absolute;
     top: 50%;
     left: 50%;
-    /* Overscan 105% (2.5% bleed per edge) so WebGL2 edge extension covers subtle wavy/parallax motion tightly. */
-    width: 105%;
-    height: 105%;
+    /* Overscan 116% (8% bleed per edge) so WebGL2 8-way mirrored + blurred edge extension covers wavy/parallax/onload motion generously. */
+    width: 116%;
+    height: 116%;
     transform: translate(-50%, -50%);
     display: block;
   }

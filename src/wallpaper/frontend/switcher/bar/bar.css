@@ -701,7 +701,8 @@
     width: auto;
     height: 34px;
     gap: 8px;
-    border-radius: 9px;
+    border-radius: 17px;
+    padding: 0 16px;
     font-size: 12px;
     font-weight: 400;
     white-space: nowrap;

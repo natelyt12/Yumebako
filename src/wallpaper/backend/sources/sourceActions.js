@@ -193,10 +193,6 @@ async function toggleCollection(card, context = {}) {
   const existing = findCollectionEntry(card, source, collection);
 
   if (existing) {
-    if (typeof context.confirmRemove === "function") {
-      const confirmed = await context.confirmRemove(card, existing);
-      if (!confirmed) return { ok: false, action: "cancelled" };
-    }
     await removeFromCollection(existing.id);
     await dataControl?.clearCardEffectsForCollectionRemoval?.(card, existing);
     dataControl?.emit?.("collection:updated", {
@@ -348,6 +344,7 @@ export const SOURCE_ACTIONS = {
     icon: "collectionDownload",
     labelKey: "sp.api.common.downloadWallpaper",
     fallback: "Tải hình nền",
+    hold: true,
     run: download,
   },
   source: {
@@ -363,6 +360,7 @@ export const SOURCE_ACTIONS = {
     icon: "close",
     labelKey: "wallpaper_switcher.remove_from_carousel",
     fallback: "Bỏ khỏi danh sách",
+    hold: true,
     isAvailable: isSettled,
     run: removeFromCarousel,
   },
@@ -379,12 +377,14 @@ export const SOURCE_ACTIONS = {
           icon: "starFill",
           labelKey: "sp.api.collection.remove_from_collection",
           fallback: "Bỏ khỏi bộ sưu tập",
+          hold: true,
         };
       }
       return {
         icon: "star",
         labelKey: "sp.api.collection.add_to_collection",
         fallback: "Thêm vào bộ sưu tập",
+        hold: false,
       };
     },
     run: toggleCollection,
@@ -393,9 +393,10 @@ export const SOURCE_ACTIONS = {
     id: "remove",
     icon: "collectionRemove",
     labelKey: "sp.api.collection.delete_btn",
-    fallback: "Xóa",
+    fallback: "Xóa hình nền",
     isAvailable: isSettled,
     run: remove,
     danger: true,
+    hold: true,
   },
 };

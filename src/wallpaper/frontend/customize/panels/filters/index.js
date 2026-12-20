@@ -4,6 +4,7 @@ import panelTemplateHtml from "./template.html?raw";
 import {
   createSlider,
   confirmReset,
+  initButtons,
 } from "/src/core/ui.js";
 import { t } from "/src/core/i18n.js";
 import { getSettings, saveSettings } from "/src/core/storageHandler.js";
@@ -125,11 +126,13 @@ export function createFiltersPanel({ isVideo = false } = {}) {
 
   const resetBtn = document.createElement("button");
   resetBtn.type = "button";
-  resetBtn.className = "btn flex_1";
-  resetBtn.textContent = t("bg_editor.btn_reset", "Đặt lại");
+  resetBtn.className = "btn";
+  resetBtn.setAttribute("data-hold", "");
+  resetBtn.textContent = t("bg_editor.btn_reset_filters", "Đặt lại bộ lọc");
 
   actions.append(resetBtn);
   el.appendChild(actions);
+  initButtons(actions);
 
   const readConfig = () => {
     const values = {};
@@ -150,8 +153,7 @@ export function createFiltersPanel({ isVideo = false } = {}) {
 
   const autoSave = createAutoSaver(persistConfig);
 
-  resetBtn.addEventListener("click", async () => {
-    if (!(await confirmReset())) return;
+  resetBtn.addEventListener("click", () => {
     for (const [id, slider] of Object.entries(sliders)) {
       if (id in FILTER_DEFAULTS) {
         slider.value = FILTER_DEFAULTS[id];

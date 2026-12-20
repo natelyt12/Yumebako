@@ -58,16 +58,16 @@ export function openPositionEditorPopup(options = {}) {
     </div>
     <div class="hud_sliders" id="hud_sliders"></div>
     <div class="hud_options">
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title">${t("bg_editor.fit_mode_label")}</span>
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title">${t("bg_editor.fit_mode_label")}</span>
         </div>
         <input type="checkbox" id="hud_fit_mode" ${currentState.mode === "contain" ? "checked" : ""} />
       </label>
     </div>
     <div class="hud_actions">
       <div class="hud_actions_row">
-        <button type="button" class="btn flex_1" id="hud_btn_reset">${t("bg_editor.btn_reset")}</button>
+        <button type="button" class="btn flex_1" id="hud_btn_reset" data-hold>${t("bg_editor.btn_reset")}</button>
         <button type="button" class="btn flex_1" id="hud_btn_apply">${t("bg_editor.btn_apply")}</button>
       </div>
     </div>
@@ -294,10 +294,9 @@ export function openPositionEditorPopup(options = {}) {
   window.addEventListener("keydown", onKeyDown);
 
   // 9. Reset action
-  hud.querySelector("#hud_btn_reset")?.addEventListener("click", async () => {
+  hud.querySelector("#hud_btn_reset")?.addEventListener("click", () => {
     canvas.style.pointerEvents = "none";
     try {
-      if (!(await confirmReset())) return;
       currentState = { ...DEFAULT_STATE };
       fitModeCheckbox.checked = false;
       // Enable sliders before updating `.value` so disabled sliders from `contain` mode still animate cleanly.

@@ -53,8 +53,8 @@
     /* Customize panel: page-like content width and the fixed sidebar column.
        Edit these two values to resize the panel / the sidebar (the section
        content column absorbs the remaining width). */
-    --customize-max-width: 1300px;
-    --customize-sidebar-width: 300px;
+    --customize-max-width: 1240px;
+    --customize-sidebar-width: 290px;
     /* Single source of truth for the sheet slide. Any mode that borrows the
        whole screen (e.g. the position editor) reuses these values so the sheet
        leaves and returns with this same motion instead of a bespoke offset. */

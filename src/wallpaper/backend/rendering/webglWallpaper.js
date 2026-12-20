@@ -19,11 +19,11 @@ const BLOOM_DOWNSCALE = 0.25;
 // Số lần lặp Gaussian blur 2 chiều (H + V) cho lớp Bloom.
 const BLOOM_BLUR_PASSES = 3;
 
-// Tỉ lệ mở rộng dự phòng của canvas (1.05 = 105%, tạo viền 2.5% mỗi cạnh cho hiệu ứng Hall liên tục).
-const DEFAULT_OVERSCAN = 1.05;
+// Tỉ lệ mở rộng dự phòng của canvas (1.16 = 116%, tạo viền 8% mỗi cạnh cho hiệu ứng mirror 8 hướng + blur).
+const DEFAULT_OVERSCAN = 1.16;
 
-// Độ mờ tối đa (px CSS) ở mép ngoài cùng phần Hall, tăng dần dạng gradient từ 0 tại biên ảnh gốc.
-const HALL_EDGE_BLUR_PX = 10;
+// Độ mờ tối đa (px CSS) ở mép ngoài cùng phần viền mirror, tăng nhanh mượt từ 0 tại biên ảnh gốc.
+const MIRROR_EDGE_BLUR_PX = 28;
 
 const VS_QUAD = `#version 300 es
 in vec2 a_pos;
@@ -132,19 +132,17 @@ vec2 mirrorUv(vec2 uv) {
   return 1.0 - abs(mod(uv, 2.0) - 1.0);
 }
 
-// Continuous radial Hall projection (limit as layer count -> infinity) so there are
-// zero stepped banding stripes across the overscan border.
-vec2 computeHallUv(vec2 muv, float maxOverscan, out float edgeT) {
-  vec2 p = muv - 0.5;
-  float d = max(abs(p.x), abs(p.y));
-  if (d <= 0.5) {
+// 8-direction mirrored UV across edges and corners, plus normalized distance
+// outside [0..1] (edgeT in [0..1]) to ramp the border blur smoothly.
+vec2 computeMirrorEdgeUv(vec2 muv, vec2 maxBleedUv, out float edgeT) {
+  vec2 outside = max(vec2(0.0), max(-muv, muv - 1.0));
+  if (outside.x <= 0.0 && outside.y <= 0.0) {
     edgeT = 0.0;
     return muv;
   }
 
-  float maxBleed = max(0.0001, (maxOverscan - 1.0) * 0.5);
-  edgeT = clamp((d - 0.5) / maxBleed, 0.0, 1.0);
-  return clamp(p / (2.0 * d) + 0.5, 0.0, 1.0);
+  edgeT = clamp(length(outside / max(vec2(0.0001), maxBleedUv)), 0.0, 1.0);
+  return mirrorUv(muv);
 }
 
 vec3 sampleWithRgbShift(sampler2D tex, vec2 uv, float dx, bool useMirror) {
@@ -160,18 +158,25 @@ vec3 sampleWithRgbShift(sampler2D tex, vec2 uv, float dx, bool useMirror) {
   return vec3(r, g, b);
 }
 
-// 7-tap 1D Gaussian linear blur oriented perpendicular to the radial Hall ray,
-// keeping edges and corners continuous with minimal GPU cost (7 fetches vs 20+ for 2D disk).
-vec3 sampleBlurredEdge(sampler2D tex, vec2 uv, vec2 radiusUv, vec2 dir, float dx) {
-  vec2 stepUv = dir * radiusUv;
-  vec3 acc = sampleWithRgbShift(tex, uv, dx, true) * 0.227027;
-  acc += sampleWithRgbShift(tex, uv + stepUv * 0.35, dx, true) * 0.1945946;
-  acc += sampleWithRgbShift(tex, uv - stepUv * 0.35, dx, true) * 0.1945946;
-  acc += sampleWithRgbShift(tex, uv + stepUv * 0.68, dx, true) * 0.1216216;
-  acc += sampleWithRgbShift(tex, uv - stepUv * 0.68, dx, true) * 0.1216216;
-  acc += sampleWithRgbShift(tex, uv + stepUv, dx, true) * 0.0702703;
-  acc += sampleWithRgbShift(tex, uv - stepUv, dx, true) * 0.0702703;
-  return acc;
+// 24-tap Gaussian-weighted Vogel disk blur sampled in 8-direction mirrored UV space,
+// eliminating grid/ring ghosting at wide blur radii while keeping edges and corners seamless.
+vec3 sampleBlurredEdge(sampler2D tex, vec2 muv, vec2 radiusUv, float dx) {
+  const int SAMPLES = 24;
+  const float GOLDEN_ANGLE = 2.39996323;
+  vec3 acc = vec3(0.0);
+  float weightSum = 0.0;
+
+  for (int i = 0; i < SAMPLES; i++) {
+    float fi = float(i) + 0.5;
+    float r = sqrt(fi / float(SAMPLES));
+    float theta = fi * GOLDEN_ANGLE;
+    vec2 offset = vec2(cos(theta), sin(theta)) * (r * radiusUv);
+    float w = exp(-2.2 * r * r);
+    acc += sampleWithRgbShift(tex, muv + offset, dx, true) * w;
+    weightSum += w;
+  }
+
+  return acc / weightSum;
 }
 
 vec4 sampleLayer(
@@ -189,22 +194,25 @@ vec4 sampleLayer(
     return vec4(0.0);
   }
 
+  vec2 fitScale = computeCoverFitScale(texRes);
+  float zoom = max(1.0, pos.z);
+  vec2 uvScale = fitScale / zoom;
+  vec2 maxBleedUv = ((u_overscan - 1.0) * 0.5) * uvScale;
+
   float edgeT = 0.0;
   vec2 sampleUv = isContain
     ? muv
-    : computeHallUv(muv, max(u_overscan.x, u_overscan.y), edgeT);
+    : computeMirrorEdgeUv(muv, maxBleedUv, edgeT);
 
   float dx = rgbShiftPx > 0.01 ? (rgbShiftPx / max(1.0, u_res.x)) : 0.0;
-  float blurPx = edgeT * u_edgeBlurPx;
+  // Ease-out ramp so blur builds up quickly past the seam and softens mirror edges smoothly.
+  float blurFactor = edgeT * (2.0 - edgeT);
+  float blurPx = blurFactor * u_edgeBlurPx;
 
   vec3 base;
   if (!isContain && blurPx > 0.1) {
-    vec2 fitScale = computeCoverFitScale(texRes);
-    float zoom = max(1.0, pos.z);
-    vec2 radiusUv = (vec2(blurPx) / max(vec2(1.0), u_res)) * (fitScale / zoom);
-    vec2 p = muv - 0.5;
-    vec2 tangentDir = normalize(vec2(-p.y, p.x));
-    base = sampleBlurredEdge(tex, sampleUv, radiusUv, tangentDir, dx);
+    vec2 radiusUv = (vec2(blurPx) / max(vec2(1.0), u_res)) * uvScale;
+    base = sampleBlurredEdge(tex, muv, radiusUv, dx);
   } else {
     base = sampleWithRgbShift(tex, sampleUv, dx, false);
   }
@@ -225,7 +233,7 @@ vec4 sampleLayer(
 void main() {
   vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
   // Map overscanned canvas UV back to viewport-normalized space so [0..1] stays 1:1 with the screen
-  // while the outer bleed region renders stepped enlarged Hall layers behind the original frame.
+  // while the outer bleed region renders an 8-direction mirrored + blurred extension of the frame.
   vec2 screenUv = (uv - 0.5) * u_overscan + 0.5;
   vec4 curr = sampleLayer(
     u_currTex, u_currBloom, u_currRes, u_currPos, u_currGrade, u_currRgbShiftPx, screenUv
@@ -506,8 +514,9 @@ export class WebGLWallpaper {
    * `requestVideoFrameCallback` (only uploading/rendering when a new frame arrives).
    *
    * @param {HTMLVideoElement|null} video
+   * @param {{ crossfade?: boolean, filters?: Object, position?: Object }} [options]
    */
-  setVideo(video) {
+  setVideo(video, { crossfade = true, filters = null, position = null } = {}) {
     if (!this.isSupported || !this.gl || !video) return false;
     if (this._videoEl === video && (this._videoVfcId !== null || this._videoRafId !== null)) {
       return true;
@@ -516,10 +525,14 @@ export class WebGLWallpaper {
     this.stopVideo();
     this._stopCrossfade();
     this._resizeBloomFbosIfNeeded();
+
+    const shouldCrossfade = Boolean(crossfade && this.hasImage);
+    this._prepareCrossfade(shouldCrossfade, filters, position);
     this._videoEl = video;
-    this.hasPrevImage = false;
-    this._prevBloomDirty = false;
-    this._mix = 1;
+    // Keep showing prevTex (old wallpaper) until the first video frame is decoded.
+    this._mix = shouldCrossfade ? 0 : 1;
+
+    let firstFrameUploaded = false;
 
     const uploadAndRender = () => {
       if (!this.isSupported || !this.gl || this._videoEl !== video) return;
@@ -531,6 +544,14 @@ export class WebGLWallpaper {
         this.currRes = [video.videoWidth, video.videoHeight];
         this.hasImage = true;
         this._bloomDirty = true;
+
+        if (!firstFrameUploaded) {
+          firstFrameUploaded = true;
+          if (shouldCrossfade) {
+            this._beginCrossfade();
+            return;
+          }
+        }
         this.render();
       }
     };
@@ -579,6 +600,29 @@ export class WebGLWallpaper {
     this._resizeBloomFbosIfNeeded();
 
     const shouldCrossfade = Boolean(crossfade && this.hasImage);
+    this._prepareCrossfade(shouldCrossfade, filters, position);
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.currTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+
+    this.currRes = [width, height];
+    this.hasImage = true;
+    this._bloomDirty = true;
+
+    this._stopCrossfade();
+    if (shouldCrossfade) {
+      this._beginCrossfade();
+    } else {
+      this._mix = 1;
+      this.render();
+    }
+
+    return true;
+  }
+
+  /** @private */
+  _prepareCrossfade(shouldCrossfade, filters = null, position = null) {
     if (shouldCrossfade) {
       // Swap curr -> prev so the outgoing wallpaper keeps its exact texture, bloom,
       // filters, and position throughout the crossfade.
@@ -600,40 +644,28 @@ export class WebGLWallpaper {
     if (position) {
       this._applyPositionState(position);
     }
+  }
 
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.currTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-
-    this.currRes = [width, height];
-    this.hasImage = true;
-    this._bloomDirty = true;
-
+  /** @private */
+  _beginCrossfade() {
     this._stopCrossfade();
-    if (shouldCrossfade) {
-      this._mix = 0;
-      this._crossfadeStart = performance.now();
-      const tick = (now) => {
-        const elapsed = now - this._crossfadeStart;
-        const progress = Math.min(1, Math.max(0, elapsed / CROSSFADE_DURATION_MS));
-        this._mix = easeInOutCubic(progress);
-        this.render();
-        if (progress < 1) {
-          this._rafId = requestAnimationFrame(tick);
-        } else {
-          this._rafId = null;
-          this._crossfadeStart = null;
-          this.hasPrevImage = false;
-        }
-      };
+    this._mix = 0;
+    this._crossfadeStart = performance.now();
+    const tick = (now) => {
+      const elapsed = now - this._crossfadeStart;
+      const progress = Math.min(1, Math.max(0, elapsed / CROSSFADE_DURATION_MS));
+      this._mix = easeInOutCubic(progress);
       this.render();
-      this._rafId = requestAnimationFrame(tick);
-    } else {
-      this._mix = 1;
-      this.render();
-    }
-
-    return true;
+      if (progress < 1) {
+        this._rafId = requestAnimationFrame(tick);
+      } else {
+        this._rafId = null;
+        this._crossfadeStart = null;
+        this.hasPrevImage = false;
+      }
+    };
+    this.render();
+    this._rafId = requestAnimationFrame(tick);
   }
 
   /** @private */
@@ -798,7 +830,7 @@ export class WebGLWallpaper {
 
     gl.uniform2f(u.u_res, viewW, viewH);
     gl.uniform2f(u.u_overscan, overscanX, overscanY);
-    gl.uniform1f(u.u_edgeBlurPx, HALL_EDGE_BLUR_PX * dpr * dimScale);
+    gl.uniform1f(u.u_edgeBlurPx, MIRROR_EDGE_BLUR_PX * dpr * dimScale);
     gl.uniform2f(u.u_currRes, this.currRes[0], this.currRes[1]);
     gl.uniform2f(u.u_prevRes, this.prevRes[0], this.prevRes[1]);
     gl.uniform4f(

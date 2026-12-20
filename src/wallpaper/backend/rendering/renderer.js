@@ -256,6 +256,9 @@ class WallpaperRenderer {
     }
 
     if (isVideo) {
+      const webgl = getWebGLWallpaper();
+      webgl?.stopVideo();
+
       const collectionConfig = getSettings().collectionConfig || {};
       const soundEnabled = Boolean(collectionConfig.videoSound);
       const volume = Math.max(
@@ -263,7 +266,9 @@ class WallpaperRenderer {
         Math.min(1, collectionConfig.videoVolume ?? 0.5),
       );
 
+      let activeVideo = null;
       document.querySelectorAll(".video").forEach((v) => {
+        if (!activeVideo) activeVideo = v;
         v.style.display = "block";
         v.muted = !soundEnabled;
         v.volume = volume;
@@ -273,9 +278,22 @@ class WallpaperRenderer {
         }
       });
 
-      // Re-run filter & position routing now that `.video` has its src & display state set.
-      applyWallpaperFilters(effects.filter, { isVideo: true });
-      applyWallpaperPosition(effects.position);
+      if (ui.canvas) ui.canvas.style.display = "block";
+      if (webgl?.isSupported && activeVideo) {
+        for (const v of document.querySelectorAll(".video")) {
+          v.style.opacity = "0";
+          v.style.filter = "";
+        }
+        webgl.setVideo(activeVideo, {
+          crossfade: !firstRun,
+          filters: effects.filter,
+          position: effects.position,
+        });
+      } else {
+        // Re-run filter & position routing now that `.video` has its src & display state set.
+        applyWallpaperFilters(effects.filter, { isVideo: true });
+        applyWallpaperPosition(effects.position);
+      }
     } else {
       const webgl = getWebGLWallpaper();
       webgl?.stopVideo();

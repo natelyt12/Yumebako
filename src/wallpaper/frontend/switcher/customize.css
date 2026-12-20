@@ -25,10 +25,32 @@
   }
 
   .wallpaper_customize_tabs {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 2px;
     min-height: 0;
+  }
+
+  .wallpaper_customize_highlight {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 42px;
+    border-radius: 21px;
+    background-color: rgba(255, 255, 255, 0.1);
+    border: none;
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    will-change: transform, height;
+    transition: opacity 0.18s var(--ease_out);
+  }
+
+  .wallpaper_customize_highlight.is-visible {
+    opacity: 1;
   }
 
   /* "Adjust position" leads the tab column but behaves as an action: it opens
@@ -40,12 +62,13 @@
   /* Vertical tab item: clean flat glass without border/box-shadow */
   .wallpaper_customize_tab {
     position: relative;
+    z-index: 1;
     width: 100%;
     height: 42px;
     margin: 0;
     padding: 0 14px;
-    border: 1px solid transparent;
-    border-radius: 10px;
+    border: none;
+    border-radius: 21px;
     background: transparent;
     box-shadow: none;
     display: flex;
@@ -89,9 +112,9 @@
   /* Static "effect added" indicator at the end of the tab row. Purely a
      visibility toggle — deliberately no breathing/pulsing animation. */
   .customize_tab_dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
+    width: 12px;
+    height: 2px;
+    border-radius: 999px;
     flex-shrink: 0;
     margin-left: auto;
     background: #ffffff;
@@ -105,57 +128,40 @@
 
   .wallpaper_customize_tab:hover {
     color: var(--text-primary);
+    transition-duration: 0s;
   }
 
   .wallpaper_customize_tab:hover > svg,
   .wallpaper_customize_tab:hover > i[data-icon] {
     opacity: 1;
     color: var(--text-primary);
+    transition:
+      transform 0.24s var(--expo_out),
+      color 0s,
+      opacity 0s;
+  }
+
+  .wallpaper_customize_tab:hover .wallpaper_customize_tab_label {
+    transition:
+      color 0s,
+      transform 0.24s var(--expo_out);
   }
 
   .wallpaper_customize_tab.is-active {
-    background-color: rgba(255, 255, 255, 0.1);
+    background-color: transparent;
     color: var(--text-primary);
-    border-color: var(--glass-border-sm);
+    border-color: transparent;
     box-shadow: none;
   }
 
   .wallpaper_customize_tab.is-active:hover {
-    border-color: var(--glass-border);
+    border-color: transparent;
   }
 
   .wallpaper_customize_tab.is-active > svg,
   .wallpaper_customize_tab.is-active > i[data-icon] {
     opacity: 1;
-    transform: translateX(4px);
     color: var(--text-primary);
-  }
-
-  .wallpaper_customize_tab.is-active .wallpaper_customize_tab_label {
-    transform: translateX(4px);
-  }
-
-  /* Left accent capsule on active tab: morphs from height 0 */
-  .wallpaper_customize_tab::before {
-    content: "";
-    position: absolute;
-    left: 4px;
-    top: 50%;
-    transform: translateY(-50%);
-    width: 3px;
-    height: 0;
-    border-radius: 4px;
-    background: var(--text-primary, #ffffff);
-    opacity: 0;
-    pointer-events: none;
-    transition:
-      height 0.28s var(--expo_out),
-      opacity 0.2s var(--smooth);
-  }
-
-  .wallpaper_customize_tab.is-active::before {
-    height: 16px;
-    opacity: 1;
   }
 
   /* "Clear all customizations" — pinned under the tab column. */

@@ -1,7 +1,7 @@
 import "./manage.css";
 import { t, translateDOM } from "/src/core/i18n.js";
 import { renderIcons } from "/src/core/icon.js";
-import { showConfirm, showNotification } from "/src/core/ui.js";
+import { showConfirm, showNotification, initButtons } from "/src/core/ui.js";
 import { getSettings, subscribe } from "/src/core/storageHandler.js";
 import {
   escapeHtml,
@@ -134,6 +134,7 @@ export function createManageGrid({
   const btnDeleteSelected = toolbarEl.querySelector(
     '[data-manage-action="delete-selected"]',
   );
+  initButtons(toolbarEl);
 
   /** id → `CardItem` for the cards currently drawn. */
   const cardsById = new Map();
@@ -1343,6 +1344,7 @@ export function createManageGrid({
       btn.className = "btn manage_detail_action";
       if (isOdd && index === entries.length - 1) btn.classList.add("is-wide");
       if (action.danger) btn.dataset.variant = "danger";
+      if (resolved?.hold ?? action.hold) btn.dataset.hold = "";
       btn.innerHTML = `<i data-icon="${resolved?.icon ?? action.icon}"></i><span></span>`;
       btn.querySelector("span").textContent = label;
 
@@ -1358,37 +1360,8 @@ export function createManageGrid({
       row.appendChild(btn);
     });
 
+    initButtons(row);
     return row;
-  }
-
-  /**
-   * Ask before dropping a saved wallpaper (and every customization it owns).
-   * @param {Object} card
-   * @param {HTMLElement|null} [triggerBtn=null]
-   * @param {Object|null} [effects=null] - Authoritative profile when the saved
-   *   record (not the browsed card) owns the customizations.
-   * @returns {Promise<boolean>}
-   */
-  async function confirmCollectionRemoval(card, triggerBtn = null, effects = null) {
-    const isActive = String(dataControl.activeCard?.id) === String(card?.id);
-    const profile = effects ? { ...card, effects } : card;
-    const customs = getCardCustomizations(profile, isActive);
-
-    let msg = t(
-      "sp.api.collection.delete_msg",
-      "Bạn có chắc chắn muốn xóa hình nền này khỏi bộ sưu tập?",
-    );
-    if (customs.length > 0) {
-      const customNames = customs.map((c) => `• ${c.label}`).join("\n");
-      msg += `\n\n${t("sp.api.collection.delete_customizations_warning", "Hình nền này hiện đang sở hữu các tùy chỉnh sau:")}\n${customNames}`;
-    }
-
-    return showConfirm(msg, {
-      title: t("sp.api.collection.delete_title", "Xác nhận xóa"),
-      okText: t("sp.api.collection.delete_btn", "Xóa"),
-      isDanger: true,
-      anchor: triggerBtn,
-    });
   }
 
   async function runDetailAction(action, card, triggerBtn) {
@@ -1400,10 +1373,6 @@ export function createManageGrid({
         const result = await action.run(card, {
           source: dataControl.activeSource,
           dataControl,
-          // Un-saving destroys the collection copy and any customizations it
-          // owns, so it asks first — same dialog as the delete action.
-          confirmRemove: (target, entry) =>
-            confirmCollectionRemoval(target, triggerBtn, entry?.effects),
         });
         handleCardActionResult(action.id, result, card);
         return result;
@@ -1425,11 +1394,6 @@ export function createManageGrid({
         }
         return { ok: false, error: err };
       }
-    }
-
-    if (action.id === "remove") {
-      const confirmed = await confirmCollectionRemoval(card, triggerBtn);
-      if (!confirmed) return;
     }
 
     const index = dataControl.items.findIndex(

@@ -6,6 +6,7 @@ import {
   showNotification,
   openSubmenu,
   closeSubmenu,
+  initButtons,
 } from "/src/core/ui.js";
 import {
   getSettings,
@@ -176,6 +177,7 @@ export class SwitcherBar {
       this.renderActions(this.dataControl.activeCard);
     }
     renderIcons(this.container);
+    initButtons(this.container);
 
     // Subscribe to DataControl events
     this.dataControl.on("state:change", (state) => this.syncState(state));
@@ -468,6 +470,7 @@ export class SwitcherBar {
       <div class="wallpaper_customize_submenu_content" id="wallpaper_customize_submenu_content">
         <aside class="wallpaper_customize_sidebar">
           <div class="wallpaper_customize_tabs" role="tablist">
+            <div class="wallpaper_customize_highlight" aria-hidden="true"></div>
             ${tabsHtml}
           </div>
           <button
@@ -475,6 +478,7 @@ export class SwitcherBar {
             class="btn wallpaper_customize_reset_all"
             id="wallpaper_customize_reset_all"
             data-variant="danger"
+            data-hold
           >
             <i data-icon="trash"></i>
             <span data-i18n="sp.wallpaper_customization.clear_all">${escapeHtml(t("sp.wallpaper_customization.clear_all", "Xóa toàn bộ tùy chỉnh"))}</span>
@@ -494,6 +498,8 @@ export class SwitcherBar {
       content,
       direction: "bottom",
       onClose: () => {
+        this._stopCustomizeTabSpring();
+        this._tabHighlightState = null;
         this._customizePanel?.dispose?.();
         this._customizePanel = null;
         this._unbindCustomizeDots();
@@ -521,6 +527,7 @@ export class SwitcherBar {
 
     this._bindCustomizeTabs(host, initialTabId);
     this._bindCustomizeDots(host);
+    initButtons(host);
   }
 
   /**
@@ -668,23 +675,6 @@ export class SwitcherBar {
    */
   async _resetAllCustomizations(host, trigger = null) {
     if (!this.dataControl.activeCard) return;
-
-    const title = t(
-      "sp.wallpaper_customization.clear_all",
-      "Xóa toàn bộ tùy chỉnh",
-    );
-    const proceed = await showConfirm(
-      t(
-        "sp.wallpaper_customization.clear_all_confirm",
-        "Tất cả tùy chỉnh của hình nền này sẽ trở về mặc định. Tiếp tục?",
-      ),
-      {
-        title,
-        okText: t("sp.wallpaper_customization.clear_all_ok", "Xóa"),
-        isDanger: true,
-      },
-    );
-    if (!proceed) return;
 
     this._customizePanel?.cancelPending?.();
     if (trigger) trigger.disabled = true;
@@ -1115,15 +1105,101 @@ export class SwitcherBar {
    * @param {string} tabId
    * @private
    */
+  _stopCustomizeTabSpring() {
+    if (this._tabHighlightRaf) {
+      cancelAnimationFrame(this._tabHighlightRaf);
+      this._tabHighlightRaf = null;
+    }
+  }
+
+  _moveCustomizeHighlight(host, targetTab, immediate = false) {
+    const highlight = host.querySelector(".wallpaper_customize_highlight");
+    if (!highlight || !targetTab) return;
+
+    const targetY = targetTab.offsetTop;
+    const targetH = targetTab.offsetHeight;
+
+    if (immediate || !this._tabHighlightState) {
+      this._stopCustomizeTabSpring();
+      this._tabHighlightState = {
+        y: targetY,
+        vy: 0,
+        h: targetH,
+        vh: 0,
+        targetY,
+        targetH,
+      };
+      highlight.style.transform = `translateY(${targetY.toFixed(2)}px)`;
+      highlight.style.height = `${targetH.toFixed(2)}px`;
+      highlight.classList.add("is-visible");
+      return;
+    }
+
+    const st = this._tabHighlightState;
+    st.targetY = targetY;
+    st.targetH = targetH;
+    highlight.classList.add("is-visible");
+
+    if (this._tabHighlightRaf) return;
+    let lastTs = performance.now();
+    // Độ cứng và độ giảm chấn lò xo khớp với thanh highlight autocomplete của Search.
+    const STIFFNESS = 420;
+    const DAMPING = 29.5;
+    const HEIGHT_DAMPING = 38;
+
+    const tick = (now) => {
+      const dt = Math.min((now - lastTs) / 1000, 0.05);
+      lastTs = now;
+
+      const ay = (st.targetY - st.y) * STIFFNESS - st.vy * DAMPING;
+      st.vy += ay * dt;
+      st.y += st.vy * dt;
+
+      const ah = (st.targetH - st.h) * STIFFNESS - st.vh * HEIGHT_DAMPING;
+      st.vh += ah * dt;
+      st.h += st.vh * dt;
+
+      highlight.style.transform = `translateY(${st.y.toFixed(2)}px)`;
+      highlight.style.height = `${st.h.toFixed(2)}px`;
+
+      const settled =
+        Math.abs(st.targetY - st.y) < 0.15 &&
+        Math.abs(st.vy) < 0.5 &&
+        Math.abs(st.targetH - st.h) < 0.15 &&
+        Math.abs(st.vh) < 0.5;
+
+      if (settled) {
+        st.y = st.targetY;
+        st.h = st.targetH;
+        st.vy = 0;
+        st.vh = 0;
+        highlight.style.transform = `translateY(${st.y.toFixed(2)}px)`;
+        highlight.style.height = `${st.h.toFixed(2)}px`;
+        this._tabHighlightRaf = null;
+        return;
+      }
+
+      this._tabHighlightRaf = requestAnimationFrame(tick);
+    };
+
+    this._tabHighlightRaf = requestAnimationFrame(tick);
+  }
+
   _selectCustomizeTab(host, tabId) {
     const tabs = Array.from(host.querySelectorAll(".wallpaper_customize_tab"));
+    let activeTabEl = null;
 
     tabs.forEach((tab) => {
       if (tab.dataset.customizeAction) return;
       const isActive = tab.dataset.customizeTab === tabId;
       tab.classList.toggle("is-active", isActive);
       tab.setAttribute("aria-selected", String(isActive));
+      if (isActive) activeTabEl = tab;
     });
+
+    if (activeTabEl) {
+      this._moveCustomizeHighlight(host, activeTabEl, !this._tabHighlightState);
+    }
 
     const panelHost = host.querySelector("#wallpaper_customize_panel");
     if (!panelHost) return;
@@ -1538,6 +1614,7 @@ export class SwitcherBar {
       btn.type = "button";
       btn.className = "btn wallpaper_action";
       if (action.danger) btn.setAttribute("data-variant", "danger");
+      if (resolved?.hold ?? action.hold) btn.setAttribute("data-hold", "");
       btn.innerHTML = `<i data-icon="${resolved?.icon ?? action.icon}"></i><span></span>`;
       const label = t(
         resolved?.labelKey ?? action.labelKey,
@@ -1572,6 +1649,7 @@ export class SwitcherBar {
     this.actionsContainer.appendChild(frag);
     this.actionsContainer.classList.remove("hidden");
     renderIcons(this.actionsContainer);
+    initButtons(this.actionsContainer);
     this._applyBusyToActions();
 
     if (wasHidden) {
@@ -1597,10 +1675,6 @@ export class SwitcherBar {
       source,
       dataControl: this.dataControl,
       switcher: this.switcher,
-      // Un-saving a card destroys its collection copy (and any customizations
-      // stored on it), so the UI confirms first — same dialog as the delete action.
-      confirmRemove: (target, entry) =>
-        this._confirmCollectionDelete(target, triggerBtn, entry?.effects),
     };
 
     try {
@@ -1642,53 +1716,12 @@ export class SwitcherBar {
   }
 
   /**
-   * Ask before dropping a saved wallpaper (and every customization it owns).
-   * Shared by the Collection delete action and by un-saving a card from the
-   * source it was added from.
-   *
-   * @param {Object} card
-   * @param {HTMLElement|null} [triggerBtn=null] - Anchor for the dialog.
-   * @param {Object|null} [effects=null] - Authoritative profile when the saved
-   *   record (not the browsed card) owns the customizations.
-   * @returns {Promise<boolean>}
-   * @private
-   */
-  async _confirmCollectionDelete(card, triggerBtn = null, effects = null) {
-    const isActive =
-      String(this.dataControl.activeCard?.id) === String(card?.id);
-    const profile = effects ? { ...card, effects } : card;
-    const customs = getCardCustomizations(profile, isActive);
-
-    let msg = t(
-      "sp.api.collection.delete_msg",
-      "Bạn có chắc chắn muốn xóa hình nền này khỏi bộ sưu tập?",
-    );
-    if (customs.length > 0) {
-      const customNames = customs.map((c) => `• ${c.label}`).join("\n");
-      msg += `\n\n${t("sp.api.collection.delete_customizations_warning", "Hình nền này hiện đang sở hữu các tùy chỉnh sau:")}\n${customNames}`;
-    }
-
-    return showConfirm(msg, {
-      title: t("sp.api.collection.delete_title", "Xác nhận xóa"),
-      okText: t("sp.api.collection.delete_btn", "Xóa"),
-      isDanger: true,
-      anchor: triggerBtn || this.actionsContainer,
-      placement: "top-right",
-    });
-  }
-
-  /**
    * Xóa / Gỡ thẻ khỏi danh sách thông qua DataControl.
    * @param {Object} card
    * @param {boolean} isPermanent - true: xóa vĩnh viễn khỏi Collection, false: gỡ khỏi carousel
    * @param {HTMLElement|null} [triggerBtn=null]
    */
   async _handleDeleteCard(card, isPermanent, triggerBtn = null) {
-    if (isPermanent) {
-      const confirmed = await this._confirmCollectionDelete(card, triggerBtn);
-      if (!confirmed) return;
-    }
-
     // Lấy đúng vị trí thẻ cần xóa TRƯỚC KHI animation rơi thẻ
     const targetIndex = this.dataControl.currentIndex;
     if (targetIndex < 0 || targetIndex >= this.dataControl.items.length) return;

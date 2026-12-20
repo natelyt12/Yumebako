@@ -4,6 +4,7 @@ import {
   showNotification,
   createSlider,
   createButton,
+  createField,
   initButtons,
   confirmReset,
   showConfirm,
@@ -76,8 +77,8 @@ export class EffectsEditorUI {
 
     const btnClearAll = this.clone.querySelector("#btn_clear_all");
     if (btnClearAll) {
-      btnClearAll.addEventListener("click", async () => {
-        if (!(await confirmReset())) return;
+      initButtons(btnClearAll);
+      btnClearAll.addEventListener("click", () => {
         this._handleReset();
       });
     }
@@ -121,14 +122,14 @@ export class EffectsEditorUI {
     title.textContent = t(i18nKey);
 
     const masterToggleLabel = document.createElement("label");
-    masterToggleLabel.className = "btn effects_master_toggle";
-    masterToggleLabel.setAttribute("data-action", "toggle");
+    masterToggleLabel.className = "field effects_master_toggle";
+    masterToggleLabel.setAttribute("data-field", "toggle");
 
     const toggleBody = document.createElement("div");
-    toggleBody.className = "btn_body";
+    toggleBody.className = "field_body";
 
     const toggleTitle = document.createElement("span");
-    toggleTitle.className = "btn_title";
+    toggleTitle.className = "field_title";
     toggleTitle.dataset.i18n =
       layer === "dynamic"
         ? "particles.toggle_dynamic"
@@ -139,7 +140,7 @@ export class EffectsEditorUI {
         : t("particles.toggle_static");
 
     const toggleDesc = document.createElement("span");
-    toggleDesc.className = "btn_desc";
+    toggleDesc.className = "field_desc";
     toggleDesc.dataset.i18n =
       layer === "dynamic"
         ? "particles.toggle_dynamic_subtitle"
@@ -249,11 +250,6 @@ export class EffectsEditorUI {
       item._action = () => {
         this._addEffect(layer, type, list);
       };
-      item.onclick = () => {
-        if (!item._handled) {
-          this._addEffect(layer, type, list);
-        }
-      };
       inner.appendChild(item);
     }
     dropdown.appendChild(inner);
@@ -344,11 +340,11 @@ export class EffectsEditorUI {
       itemWrapper.className = "flex_col gap_4 w_full";
 
       if (isToggle) {
-        const toggle = createButton({
+        const toggle = createField({
           title: spec.label,
           dataI18n: spec.dataI18n,
           desc: spec.desc,
-          action: "toggle",
+          type: "toggle",
           checked: Boolean(
             effectData.config[spec.key] ?? spec.defaultValue ?? false,
           ),
@@ -373,11 +369,11 @@ export class EffectsEditorUI {
           },
         };
       } else if (isColor) {
-        const picker = createButton({
+        const picker = createField({
           icon: "colorPicker",
           title: spec.label,
           dataI18n: spec.dataI18n,
-          action: "color",
+          type: "color",
           value: effectData.config[spec.key] ?? EffectClass.DEFAULTS?.[spec.key],
           onChange: (val) => {
             effectData.config[spec.key] = val;
@@ -441,9 +437,9 @@ export class EffectsEditorUI {
     const btnResetEffect = document.createElement("button");
     btnResetEffect.type = "button";
     btnResetEffect.className = "btn";
+    btnResetEffect.setAttribute("data-hold", "");
     btnResetEffect.innerHTML = `<span class="btn_title">${t("particles.btn_reset_effect", "Đặt lại mặc định")}</span>`;
-    btnResetEffect.onclick = async () => {
-      if (!(await confirmReset())) return;
+    btnResetEffect.onclick = () => {
       const defaults = { ...(EffectClass.DEFAULTS || {}) };
 
       for (const [key, val] of Object.entries(defaults)) {
@@ -464,6 +460,7 @@ export class EffectsEditorUI {
     btnDone.onclick = () => drawer.close();
 
     footerRow.append(btnResetEffect, btnDone);
+    initButtons(footerRow);
     drawer.setFooter(footerRow);
 
     drawer.open();
@@ -503,6 +500,7 @@ export class EffectsEditorUI {
           title: t("particles.delete_confirm_title") || "Xóa hiệu ứng",
           okText: t("common.delete") || "Xóa",
           isDanger: true,
+          okHold: true,
           anchor: btnDelete,
         },
       );

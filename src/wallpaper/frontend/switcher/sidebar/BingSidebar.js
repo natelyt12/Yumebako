@@ -24,7 +24,7 @@ export function createBingSidebar({ dataControl, sidebar }) {
         </div>
 
         <div class="source_sidebar_actions">
-            <button type="button" class="btn" id="bing_sidebar_btn_reset">
+            <button type="button" class="btn" id="bing_sidebar_btn_reset" data-hold>
                 <span class="btn_title" data-i18n="common.reset"></span>
             </button>
             <button type="button" class="btn" id="bing_sidebar_btn_apply" disabled>
@@ -73,15 +73,7 @@ export function createBingSidebar({ dataControl, sidebar }) {
     checkDirty();
   });
 
-  resetBtn.addEventListener("click", async () => {
-    const confirmed = await confirmReset(
-      t(
-        "sp.api.bing.reset_confirm_msg",
-        "Bạn có chắc muốn đặt lại cài đặt Bing về mặc định?",
-      ),
-    );
-    if (!confirmed) return;
-
+  resetBtn.addEventListener("click", () => {
     setDropdownValue(resSelect, "1080p");
     checkDirty();
   });

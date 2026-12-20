@@ -66,19 +66,19 @@ export function createOnloadPanel() {
 
   const toggleRow = (titleKey, descKey, inputId) => {
     const label = document.createElement("label");
-    label.className = "btn";
-    label.setAttribute("data-action", "toggle");
+    label.className = "field";
+    label.setAttribute("data-field", "toggle");
 
     const body = document.createElement("div");
-    body.className = "btn_body";
+    body.className = "field_body";
     const title = document.createElement("span");
-    title.className = "btn_title";
+    title.className = "field_title";
     title.dataset.i18n = titleKey;
     title.textContent = t(titleKey);
     body.appendChild(title);
     if (descKey) {
       const desc = document.createElement("span");
-      desc.className = "btn_desc";
+      desc.className = "field_desc";
       desc.dataset.i18n = descKey;
       desc.textContent = t(descKey);
       body.appendChild(desc);
@@ -147,7 +147,7 @@ export function createOnloadPanel() {
 
   const previewBtn = document.createElement("button");
   previewBtn.type = "button";
-  previewBtn.className = "btn flex_1";
+  previewBtn.className = "btn";
   previewBtn.textContent = t("onload_anim.btn_preview", "Xem trước");
 
   actions.append(previewBtn);

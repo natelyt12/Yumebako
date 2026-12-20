@@ -34,9 +34,9 @@ export function createCollectionSidebar({ dataControl }) {
                 </select>
             </div>
             <span class="tooltip" id="coll_sidebar_rotation_tooltip" data-i18n="sp.api.collection.rotation_tooltip"></span>
-            <label class="btn" data-action="toggle" id="coll_sidebar_rotation_random_row">
-                <div class="btn_body">
-                    <span class="btn_title" data-i18n="sp.api.collection.rotation_random"></span>
+            <label class="field" data-field="toggle" id="coll_sidebar_rotation_random_row">
+                <div class="field_body">
+                    <span class="field_title" data-i18n="sp.api.collection.rotation_random"></span>
                 </div>
                 <input type="checkbox" id="coll_sidebar_rotation_random" />
             </label>
@@ -52,10 +52,10 @@ export function createCollectionSidebar({ dataControl }) {
             </select>
         </div>
         <div class="source_sidebar_section hidden" id="coll_sidebar_sort_date_section">
-            <label class="btn" data-action="toggle">
-                <div class="btn_body">
-                    <span class="btn_title" data-i18n="sp.api.collection.sort_oldest"></span>
-                    <span class="btn_desc" data-i18n="sp.api.collection.sort_oldest_desc"></span>
+            <label class="field" data-field="toggle">
+                <div class="field_body">
+                    <span class="field_title" data-i18n="sp.api.collection.sort_oldest"></span>
+                    <span class="field_desc" data-i18n="sp.api.collection.sort_oldest_desc"></span>
                 </div>
                 <input type="checkbox" id="coll_sidebar_sort_oldest" />
             </label>
@@ -66,10 +66,10 @@ export function createCollectionSidebar({ dataControl }) {
         </div>
         <div class="source_sidebar_section">
             <span class="source_sidebar_section_title" data-i18n="sp.api.collection.audio_title"></span>
-            <label class="btn" data-action="toggle">
-                <div class="btn_body">
-                    <span class="btn_title" data-i18n="sp.api.collection.video_sound"></span>
-                    <span class="btn_desc" data-i18n="sp.api.collection.video_sound_desc"></span>
+            <label class="field" data-field="toggle">
+                <div class="field_body">
+                    <span class="field_title" data-i18n="sp.api.collection.video_sound"></span>
+                    <span class="field_desc" data-i18n="sp.api.collection.video_sound_desc"></span>
                 </div>
                 <input type="checkbox" id="coll_sidebar_video_sound" />
             </label>

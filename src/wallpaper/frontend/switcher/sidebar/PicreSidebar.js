@@ -17,11 +17,9 @@ export function createPicreSidebar({ dataControl, sidebar }) {
             <span class="source_sidebar_section_title" data-i18n="wallpaper_switcher.clear_history_section"></span>
             <button type="button" class="btn" id="picre_sidebar_btn_clear_history" data-variant="danger">
                 <i data-icon="trash"></i>
-                <div class="btn_body">
-                    <span class="btn_title" data-i18n="wallpaper_switcher.clear_history"></span>
-                    <span class="btn_desc" data-i18n="wallpaper_switcher.clear_history_desc"></span>
-                </div>
+                <span class="btn_title" data-i18n="wallpaper_switcher.clear_history"></span>
             </button>
+            <span class="tooltip" data-i18n="wallpaper_switcher.clear_history_desc"></span>
         </div>
     `;
 
@@ -39,6 +37,7 @@ export function createPicreSidebar({ dataControl, sidebar }) {
                 okText: t("wallpaper_switcher.clear_history"),
                 cancelText: t("common.cancel"),
                 isDanger: true,
+                okHold: true,
             }
         );
         if (!confirmed) return;

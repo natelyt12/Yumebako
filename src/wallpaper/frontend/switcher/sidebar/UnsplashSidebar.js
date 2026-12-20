@@ -57,7 +57,7 @@ export function createUnsplashSidebar({ dataControl, sidebar }) {
         </div>
 
         <div class="source_sidebar_actions">
-            <button type="button" class="btn" id="unsplash_sidebar_btn_reset">
+            <button type="button" class="btn" id="unsplash_sidebar_btn_reset" data-hold>
                 <span class="btn_title" data-i18n="common.reset"></span>
             </button>
             <button type="button" class="btn" id="unsplash_sidebar_btn_apply" disabled>
@@ -115,15 +115,7 @@ export function createUnsplashSidebar({ dataControl, sidebar }) {
   topicSelect.addEventListener("change", checkDirty);
   orientationSelect.addEventListener("change", checkDirty);
 
-  resetBtn.addEventListener("click", async () => {
-    const confirmed = await confirmReset(
-      t(
-        "sp.api.unsplash.reset_confirm_msg",
-        "Bạn có chắc muốn đặt lại cài đặt Unsplash về mặc định?",
-      ),
-    );
-    if (!confirmed) return;
-
+  resetBtn.addEventListener("click", () => {
     queryInput.value = DEFAULT_CONFIG.query;
     setDropdownValue(topicSelect, DEFAULT_CONFIG.topic);
     setDropdownValue(orientationSelect, DEFAULT_CONFIG.orientation);
