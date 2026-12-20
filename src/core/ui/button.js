@@ -1,197 +1,192 @@
 import "./button.css";
 import { Icons } from "/src/core/icon.js";
-import { initCustomSelects, syncDropdownSelection, initSubToggle } from "/src/core/ui/dropdown.js";
+import { initFields } from "/src/core/ui/field.js";
+import {
+  initCustomSelects,
+  syncDropdownSelection,
+  initSubToggle,
+} from "/src/core/ui/dropdown.js";
 
 /**
- * The single initializer for the unified `.btn` component.
+ * Initializer for `.btn` action buttons (and delegates `.field` rows & dropdowns
+ * in the same subtree so one call initializes freshly mounted templates).
  *
- * Scans `rootNode` (and `rootNode` itself) for `.btn[data-action]` and injects
- * the Zone 3 trailing action so markup never carries hand-written SVG arrows or
- * switch tracks:
- *   submenu  -> chevron right (.btn_action_icon)
- *   dropdown -> chevron down  (.sbsctsvg)
- *   toggle   -> switch track  (.ts-track > .ts-thumb)
- *   color    -> hex readout + swatch (.btn_color_trail), synced to a hidden <input type="color">
- *
- * It also finishes the dropdown pipeline for the same subtree (native `<select>`
- * upgrade + selection sync), so one call is enough after any markup change.
+ * Handles:
+ *   - `data-action="dropdown"` -> chevron down (`.sbsctsvg`)
+ *   - `data-variant="hold"` / `data-hold` -> hold-to-confirm interaction
+ *   - `.field[data-field]` -> delegated to `initFields`
+ *   - native `<select>` upgrades -> delegated to `initCustomSelects`
  *
  * @param {HTMLElement|Document} [rootNode=document] - Subtree to scan.
  */
-let isToggleBlurListenerAttached = false;
-function initToggleClickBlur() {
-    if (isToggleBlurListenerAttached) return;
-    isToggleBlurListenerAttached = true;
-    document.addEventListener("click", (e) => {
-        // e.detail > 0 means pointer/mouse click (keyboard Space/Enter has detail === 0)
-        if (e.detail > 0) {
-            const toggle = e.target.closest?.('.btn[data-action="toggle"]') || (e.target.matches?.('input[type="checkbox"]') ? e.target : null);
-            if (toggle) {
-                const input = toggle.matches?.('input[type="checkbox"]') ? toggle : toggle.querySelector('input[type="checkbox"]');
-                if (input && document.activeElement === input) {
-                    input.blur();
-                }
-            }
-        }
-    });
-}
-
 export function initButtons(rootNode = document) {
-    initSubToggle();
-    initToggleClickBlur();
-    if (!rootNode || typeof rootNode.querySelectorAll !== "function") return;
+  initSubToggle();
+  initFields(rootNode);
+  if (!rootNode || typeof rootNode.querySelectorAll !== "function") return;
 
-    const buttons = Array.from(rootNode.querySelectorAll(".btn[data-action]"));
-    // A freshly created `.btn` passed as the root is not matched by
-    // `querySelectorAll` (it only searches descendants), so handle it explicitly.
-    if (rootNode.nodeType === 1 && rootNode.matches?.(".btn[data-action]")) {
-        buttons.unshift(rootNode);
+  const buttons = Array.from(
+    rootNode.querySelectorAll(
+      '.btn[data-action="dropdown"], .btn[data-variant="hold"], .btn[data-hold]',
+    ),
+  );
+  if (
+    rootNode.nodeType === 1 &&
+    rootNode.matches?.(
+      '.btn[data-action="dropdown"], .btn[data-variant="hold"], .btn[data-hold]',
+    )
+  ) {
+    buttons.unshift(rootNode);
+  }
+
+  buttons.forEach((btn) => {
+    if (btn.getAttribute("data-action") === "dropdown") {
+      if (!btn.querySelector(".sbsctsvg")) {
+        btn.insertAdjacentHTML(
+          "beforeend",
+          `<div class="sbsctsvg">${Icons.chevronDown}</div>`,
+        );
+      }
     }
 
-    buttons.forEach((btn) => {
-        const action = btn.getAttribute("data-action");
+    if (
+      btn.getAttribute("data-variant") === "hold" ||
+      btn.hasAttribute("data-hold")
+    ) {
+      initHoldButton(btn);
+    }
+  });
 
-        if (action === "submenu") {
-            if (!btn.querySelector(".btn_action_icon")) {
-                btn.insertAdjacentHTML(
-                    "beforeend",
-                    `<span class="btn_action_icon">${Icons.chevronRight}</span>`
-                );
-            }
-        } else if (action === "dropdown") {
-            if (!btn.querySelector(".sbsctsvg")) {
-                btn.insertAdjacentHTML(
-                    "beforeend",
-                    `<div class="sbsctsvg">${Icons.chevronDown}</div>`
-                );
-            }
-        } else if (action === "toggle") {
-            if (!btn.querySelector(".ts-track")) {
-                btn.insertAdjacentHTML(
-                    "beforeend",
-                    `<div class="ts-track"><div class="ts-thumb"></div></div>`
-                );
-            }
-        } else if (action === "color") {
-            initColorButton(btn);
-        }
-    });
-
-    initCustomSelects(rootNode);
-    syncDropdownSelection(rootNode);
-}
-
-const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-/**
- * Wires a `.btn[data-action="color"]` label: renders the trailing hex readout +
- * swatch and keeps them in sync with the hidden native `<input type="color">`.
- * Idempotent, so `initButtons` can be called repeatedly on the same subtree.
- *
- * @param {HTMLElement} btn - The color button label.
- */
-function initColorButton(btn) {
-    const input = btn.querySelector('input[type="color"]');
-    if (!input || btn.dataset.colorReady) return;
-    btn.dataset.colorReady = "1";
-
-    btn.insertAdjacentHTML(
-        "beforeend",
-        `<span class="btn_color_trail"><span class="btn_color_hex"></span><span class="btn_color_swatch"></span></span>`
-    );
-    const hexEl = btn.querySelector(".btn_color_hex");
-    const sync = () => {
-        hexEl.textContent = input.value.toUpperCase();
-        btn.style.setProperty("--btn-color-value", input.value);
-    };
-    input.addEventListener("input", sync);
-    input.addEventListener("change", sync);
-    sync();
+  initCustomSelects(rootNode);
+  syncDropdownSelection(rootNode);
 }
 
 /**
- * Programmatically sets the value of a color button and refreshes its swatch.
- * Does not dispatch `input`/`change`, so callers stay in control of persistence.
- *
- * @param {HTMLElement} btn - A `.btn[data-action="color"]` element.
- * @param {string} hex - Color in `#rrggbb` form; invalid values are ignored.
- */
-export function setColorButtonValue(btn, hex) {
-    const input = btn?.querySelector('input[type="color"]');
-    if (!input || !HEX_COLOR.test(hex)) return;
-    input.value = hex.toLowerCase();
-    btn.querySelector(".btn_color_hex").textContent = input.value.toUpperCase();
-    btn.style.setProperty("--btn-color-value", input.value);
-}
-
-/**
- * Create a `.btn` element from JavaScript.
+ * Create a single-line `.btn` element from JavaScript (no subtitles).
+ * Supports default pill button, icon button (leading icon + label), icon-only
+ * button (`iconOnly: true`), danger, ghost, and hold-to-confirm.
  *
  * @param {Object} [options] - Button configuration.
  * @param {string} [options.id] - Element id.
- * @param {string} [options.icon] - Phosphor icon key (rendered into Zone 1).
- * @param {string} [options.title] - Primary label (Zone 2).
- * @param {string} [options.dataI18n] - i18n key applied to the title so `translateDOM` can refresh it.
- * @param {string} [options.desc] - Secondary description (Zone 2, optional).
- * @param {'normal'|'submenu'|'dropdown'|'toggle'|'color'} [options.action='normal'] - Behaviour.
- * @param {'default'|'danger'} [options.variant='default'] - Colour variant.
- * @param {boolean} [options.checked] - Initial state for toggle buttons.
- * @param {string} [options.value] - Initial `#rrggbb` value for color buttons.
- * @param {Function} [options.onClick] - Click handler (skipped for toggles and color buttons).
- * @param {function(string): void} [options.onChange] - Color buttons only: fired live with the picked `#rrggbb`.
- * @returns {HTMLElement & { value?: string }} Color buttons expose a `value` getter/setter.
+ * @param {string} [options.icon] - Phosphor icon key (leading icon).
+ * @param {boolean} [options.iconOnly=false] - Render as circular `.btn_icon` button.
+ * @param {string} [options.title] - Button label text (ignored when `iconOnly`).
+ * @param {string} [options.dataI18n] - i18n key applied to the label.
+ * @param {'default'|'danger'|'ghost'|'hold'} [options.variant='default'] - Colour/behaviour variant.
+ * @param {number|boolean} [options.hold=false] - Hold duration in ms (or `true` for default).
+ * @param {Function} [options.onClick] - Click handler.
+ * @returns {HTMLButtonElement}
  */
 export function createButton({
-    id = "",
-    icon = "",
-    title = "",
-    dataI18n = "",
-    desc = "",
-    action = "normal",
-    variant = "default",
-    checked = false,
-    value = "#ffffff",
-    onClick = null,
-    onChange = null,
+  id = "",
+  icon = "",
+  iconOnly = false,
+  title = "",
+  dataI18n = "",
+  variant = "default",
+  hold = false,
+  onClick = null,
 } = {}) {
-    const isToggle = action === "toggle";
-    const isColor = action === "color";
-    const el = document.createElement(isToggle || isColor ? "label" : "button");
-    el.className = "btn";
-    if (id) el.id = id;
-    if (action !== "normal") el.setAttribute("data-action", action);
-    if (variant === "danger") el.setAttribute("data-variant", "danger");
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = iconOnly ? "btn btn_icon" : "btn";
+  if (id) el.id = id;
+  if (variant && variant !== "default") {
+    el.setAttribute("data-variant", variant);
+  }
+  if (hold) {
+    el.setAttribute("data-hold", typeof hold === "number" ? String(hold) : "");
+  }
 
-    let html = "";
-    if (icon) html += `<i data-icon="${icon}"></i>`;
+  let html = "";
+  if (icon) html += `<i data-icon="${icon}"></i>`;
+  if (!iconOnly && title) {
+    html += `<span class="btn_title"${dataI18n ? ` data-i18n="${dataI18n}"` : ""}>${title}</span>`;
+  }
+  el.innerHTML = html;
 
-    html += `<div class="btn_body">`;
-    if (title) html += `<span class="btn_title"${dataI18n ? ` data-i18n="${dataI18n}"` : ""}>${title}</span>`;
-    if (desc) html += `<span class="btn_desc">${desc}</span>`;
-    html += `</div>`;
+  initButtons(el);
 
-    if (isToggle) {
-        html += `<input type="checkbox"${id ? ` id="${id}_input"` : ""}${checked ? " checked" : ""} />`;
+  if (onClick) {
+    el.addEventListener("click", onClick);
+  }
+
+  return el;
+}
+
+// Thời gian giữ chuột (ms) để xác nhận tác vụ trên nút dạng hold.
+const DEFAULT_HOLD_DURATION_MS = 650;
+
+/**
+ * Wires a hold-to-confirm `.btn` (`data-variant="hold"` or `data-hold="<ms>"`).
+ * Holding for the configured duration sweeps the background fill, then fires
+ * `holdconfirm` and a synthetic `click`.
+ *
+ * @param {HTMLElement} btn - The button element to enhance.
+ */
+function initHoldButton(btn) {
+  if (btn.dataset.holdReady) return;
+  btn.dataset.holdReady = "1";
+
+  const rawDuration = Number(btn.getAttribute("data-hold"));
+  const duration =
+    Number.isFinite(rawDuration) && rawDuration > 0
+      ? rawDuration
+      : DEFAULT_HOLD_DURATION_MS;
+  btn.style.setProperty("--hold-duration", `${duration}ms`);
+
+  let holdTimer = null;
+  let bypassHold = false;
+
+  const cancelHold = () => {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
     }
-    if (isColor) {
-        html += `<input type="color"${id ? ` id="${id}_input"` : ""} value="${HEX_COLOR.test(value) ? value.toLowerCase() : "#ffffff"}" />`;
+    btn.classList.remove("is_holding");
+  };
+
+  const startHold = () => {
+    if (btn.disabled || btn.hasAttribute("disabled") || holdTimer) return;
+    btn.classList.add("is_holding");
+    holdTimer = setTimeout(() => {
+      holdTimer = null;
+      btn.classList.remove("is_holding");
+      btn.dispatchEvent(new CustomEvent("holdconfirm", { bubbles: true }));
+      bypassHold = true;
+      btn.click();
+      bypassHold = false;
+    }, duration);
+  };
+
+  btn.addEventListener(
+    "click",
+    (e) => {
+      if (!bypassHold) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
+
+  btn.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    startHold();
+  });
+  btn.addEventListener("pointerup", cancelHold);
+  btn.addEventListener("pointerleave", cancelHold);
+  btn.addEventListener("pointercancel", cancelHold);
+  btn.addEventListener("blur", cancelHold);
+
+  btn.addEventListener("keydown", (e) => {
+    if (e.key === " " && !e.repeat) {
+      e.preventDefault();
+      startHold();
     }
-
-    el.innerHTML = html;
-
-    // Auto-render Zone 3 (chevron / switch track / color swatch).
-    initButtons(el);
-
-    if (isColor) {
-        const input = el.querySelector('input[type="color"]');
-        if (onChange) input.addEventListener("input", () => onChange(input.value));
-        Object.defineProperty(el, "value", {
-            get: () => input.value,
-            set: (hex) => setColorButtonValue(el, hex),
-        });
-    } else if (onClick && !isToggle) {
-        el.addEventListener("click", onClick);
+  });
+  btn.addEventListener("keyup", (e) => {
+    if (e.key === " ") {
+      cancelHold();
     }
-
-    return el;
+  });
 }

@@ -2,7 +2,7 @@
   <!-- Main nav stack: Holds Group 1 (App) & Group 2 (Widgets), slides out in submenus -->
   <div class="nav_group_stack" id="setting_nav_main">
     <div class="nav_group">
-      <div class="settings_nav_inner">
+      <div class="settings_nav_inner" id="setting_nav_app">
         <div
           class="nav_item active"
           data-tab="appearance"
@@ -24,7 +24,7 @@
     </div>
 
     <div class="nav_group">
-      <div class="settings_nav_inner">
+      <div class="settings_nav_inner" id="setting_nav_widgets">
         <div
           class="nav_item"
           data-tab="widgets"
@@ -102,15 +102,15 @@
     <div class="tab_content active" id="tab-appearance">
       <p class="setting_title" data-i18n="sp.appearance.title">Giao diện</p>
 
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
+      <label class="field" data-field="toggle">
+        <div class="field_body">
           <span
-            class="btn_title"
+            class="field_title"
             data-i18n="sp.appearance.toggle_button_opacity"
             >Ẩn các nút hành động</span
           >
           <span
-            class="btn_desc"
+            class="field_desc"
             data-i18n="sp.appearance.toggle_button_opacity_tooltip"
             >Bật để ẩn các nút hành động khi đóng bảng cài đặt</span
           >
@@ -125,16 +125,13 @@
         data-i18n-placeholder="sp.appearance.tab_title_placeholder"
         placeholder="Tab mới"
       />
-      <span class="tooltip" data-i18n="sp.appearance.tab_title_tooltip"
-        >Thay đổi tiêu đề tab của bạn</span
-      >
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.appearance.presentation_mode"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.appearance.presentation_mode"
             >Chế độ thuyết trình</span
           >
           <span
-            class="btn_desc"
+            class="field_desc"
             data-i18n="sp.appearance.presentation_mode_tooltip"
             >Che hình nền của bạn, hữu dụng khi bạn đang trình chiếu màn hình
             của mình. Phím tắt: Ctrl + X</span
@@ -149,12 +146,12 @@
         Cài đặt Widget
       </p>
 
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.widgets.use_widgets"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.widgets.use_widgets"
             >Sử dụng Widget</span
           >
-          <span class="btn_desc" data-i18n="sp.widgets.use_widgets_tooltip"
+          <span class="field_desc" data-i18n="sp.widgets.use_widgets_tooltip"
             >Bật hoặc tắt toàn bộ UI trên màn hình chính, để lại duy nhất hình
             nền</span
           >
@@ -162,13 +159,13 @@
         <input type="checkbox" id="widgets_enabled" />
       </label>
 
-      <button class="btn" data-action="submenu" id="widget_edit_mode">
+      <button class="field" data-field="submenu" id="widget_edit_mode">
         <i data-icon="arrangeWallpaper"></i>
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.widgets.edit_mode"
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.widgets.edit_mode"
             >Chế độ chỉnh sửa</span
           >
-          <span class="btn_desc" data-i18n="sp.widgets.edit_mode_tooltip"
+          <span class="field_desc" data-i18n="sp.widgets.edit_mode_tooltip"
             >Bật để điều chỉnh vị trí các widget trên màn hình bằng cách kéo
             thả</span
           >
@@ -179,41 +176,41 @@
         Cấu hình hiển thị Widget
       </p>
 
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.widgets.widget_clock"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.widgets.widget_clock"
             >Đồng hồ lớn</span
           >
         </div>
         <input type="checkbox" id="widget_clock_enabled" />
       </label>
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.widgets.widget_date"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.widgets.widget_date"
             >Ngày tháng</span
           >
         </div>
         <input type="checkbox" id="widget_date_enabled" />
       </label>
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.widgets.widget_lunar"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.widgets.widget_lunar"
             >Âm lịch</span
           >
         </div>
         <input type="checkbox" id="widget_lunar_enabled" />
       </label>
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.widgets.widget_weather"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.widgets.widget_weather"
             >Thời tiết</span
           >
         </div>
         <input type="checkbox" id="widget_weather_enabled" />
       </label>
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.widgets.widget_search"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.widgets.widget_search"
             >Thanh tìm kiếm</span
           >
         </div>
@@ -241,50 +238,50 @@
         Sao lưu & Khôi phục
       </p>
 
-      <button id="export_wallpaper_btn" class="btn">
+      <button id="export_wallpaper_btn" class="field" data-field="submenu">
         <i data-icon="exportSettings"></i>
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.backup.export_wallpaper"
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.backup.export_wallpaper"
             >Xuất preset hình nền</span
           >
-          <span class="btn_desc" data-i18n="sp.backup.export_wallpaper_tooltip"
+          <span class="field_desc" data-i18n="sp.backup.export_wallpaper_tooltip"
             >Tải xuống preset hình nền (không bao gồm các cài đặt như thời tiết,
             lịch, widget)</span
           >
         </div>
       </button>
 
-      <button id="export_system_btn" class="btn">
+      <button id="export_system_btn" class="field" data-field="submenu">
         <i data-icon="exportSettings"></i>
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.backup.export_system"
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.backup.export_system"
             >Xuất cài đặt hệ thống</span
           >
-          <span class="btn_desc" data-i18n="sp.backup.export_system_tooltip"
+          <span class="field_desc" data-i18n="sp.backup.export_system_tooltip"
             >Tải xuống cài đặt hệ thống (widget, thời tiết, tiện ích)</span
           >
         </div>
       </button>
 
-      <button id="export_all_btn" class="btn">
+      <button id="export_all_btn" class="field" data-field="submenu">
         <i data-icon="exportSettings"></i>
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.backup.export_all"
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.backup.export_all"
             >Xuất tất cả</span
           >
-          <span class="btn_desc" data-i18n="sp.backup.export_all_tooltip"
+          <span class="field_desc" data-i18n="sp.backup.export_all_tooltip"
             >Tải xuống mọi cài đặt (Hình nền, Hệ thống, Cache...)</span
           >
         </div>
       </button>
 
-      <button id="import_settings_btn" class="btn">
+      <button id="import_settings_btn" class="field" data-field="submenu">
         <i data-icon="importSettings"></i>
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.backup.import_settings"
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.backup.import_settings"
             >Nhập cài đặt</span
           >
-          <span class="btn_desc" data-i18n="sp.backup.import_settings_tooltip"
+          <span class="field_desc" data-i18n="sp.backup.import_settings_tooltip"
             >Khôi phục cài đặt từ file JSON</span
           >
         </div>
@@ -301,14 +298,14 @@
         Vùng nguy hiểm
       </p>
 
-      <button id="reset_settings_btn" class="btn">
+      <button id="reset_settings_btn" class="field" data-field="submenu">
         <i data-icon="resetSettings"></i>
-        <div class="btn_body">
-          <span class="btn_title" data-i18n="sp.danger_zone.reset_settings"
+        <div class="field_body">
+          <span class="field_title" data-i18n="sp.danger_zone.reset_settings"
             >Đặt lại cài đặt</span
           >
           <span
-            class="btn_desc"
+            class="field_desc"
             data-i18n="sp.danger_zone.reset_settings_tooltip"
             >Đặt lại cài đặt của Startpage về mặc định</span
           >
@@ -357,20 +354,20 @@
 
     <div class="tab_content" id="tab-debug">
       <!-- Developer / Debug Mode Toggle -->
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title">Developer mode</span>
-          <span class="btn_desc">Show the Debug tab in Settings</span>
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title">Developer mode</span>
+          <span class="field_desc">Show the Debug tab in Settings</span>
         </div>
         <input type="checkbox" id="debug_mode_toggle" />
       </label>
 
       <!-- IndexedDB Live Tracker -->
       <p class="setting_title">IndexedDB Tracker (Realtime)</p>
-      <label class="btn" data-action="toggle">
-        <div class="btn_body">
-          <span class="btn_title">IndexedDB Live Tracker</span>
-          <span class="btn_desc"
+      <label class="field" data-field="toggle">
+        <div class="field_body">
+          <span class="field_title">IndexedDB Live Tracker</span>
+          <span class="field_desc"
             >Show a floating panel to monitor appData and mediaData in
             realtime</span
           >
@@ -389,7 +386,7 @@
 
       <!-- i18n Debug -->
       <p class="setting_title">i18n Debug</p>
-      <label class="btn" data-action="toggle">
+      <label class="field" data-field="toggle">
         <span>Bypass translations (Show raw keys)</span>
         <input type="checkbox" id="debug_i18n" />
       </label>
@@ -415,12 +412,12 @@
         placeholder="Width (e.g. 400px or 350)"
         autocomplete="off"
       />
-      <button class="btn" data-action="submenu" id="test_sidebar_submenu">
+      <button class="field" data-field="submenu" id="test_sidebar_submenu">
         Test Submenu
       </button>
       <button
-        class="btn"
-        data-action="submenu"
+        class="field"
+        data-field="submenu"
         id="test_sidebar_submenu_fullscreen"
       >
         Test Fullscreen Submenu (100vw)

@@ -1,7 +1,9 @@
 import "./slider.css";
 import { Icons } from "/src/core/icon.js";
 import { t } from "/src/core/i18n.js";
-import { confirmReset } from "./dialog.js";
+
+// Thời gian giữ chuột (ms) trên nút reset của slider để xoay đầy vòng tròn xác nhận.
+const SLIDER_RESET_HOLD_MS = 550;
 
 /**
  * Creates a reusable slider control: a header row (label, number input, unit,
@@ -120,7 +122,8 @@ export function createSlider({
 
   const resetBtn = document.createElement("button");
   resetBtn.type = "button";
-  resetBtn.className = "slider_reset_btn";
+  resetBtn.className = "btn btn_icon slider_reset_btn";
+  resetBtn.setAttribute("data-variant", "ghost");
   resetBtn.innerHTML = Icons.reset;
   resetBtn.title = t("common.reset", "Reset to default");
   resetBtn.setAttribute("data-i18n-title", "common.reset");
@@ -134,14 +137,16 @@ export function createSlider({
 
   const decBtn = document.createElement("button");
   decBtn.type = "button";
-  decBtn.className = "slider_step_btn";
+  decBtn.className = "btn btn_icon slider_step_btn";
+  decBtn.setAttribute("data-variant", "ghost");
   decBtn.innerHTML = Icons.sliderDec;
   decBtn.title = t("common.decrease", "Decrease");
   decBtn.setAttribute("data-i18n-title", "common.decrease");
 
   const incBtn = document.createElement("button");
   incBtn.type = "button";
-  incBtn.className = "slider_step_btn";
+  incBtn.className = "btn btn_icon slider_step_btn";
+  incBtn.setAttribute("data-variant", "ghost");
   incBtn.innerHTML = Icons.sliderInc;
   incBtn.title = t("common.increase", "Increase");
   incBtn.setAttribute("data-i18n-title", "common.increase");
@@ -173,8 +178,25 @@ export function createSlider({
   wrapper.append(header, sliderRow);
 
   let animTimer = null;
+  let dragRafId = null;
+  let dragLastTs = 0;
+  let visualRatio = null;
+
+  const getTargetRatio = () => {
+    const span = maxVal - minVal || 1;
+    return (currentValue - minVal) / span;
+  };
+
+  const clearDragAnimation = () => {
+    if (dragRafId) {
+      cancelAnimationFrame(dragRafId);
+      dragRafId = null;
+    }
+    dragLastTs = 0;
+  };
 
   const clearAnimation = () => {
+    clearDragAnimation();
     if (animTimer) {
       clearTimeout(animTimer);
       animTimer = null;
@@ -182,12 +204,52 @@ export function createSlider({
     trackContainer.classList.remove("is-animating");
   };
 
-  /** Repaint the progress fill and the thumb position. */
-  const paint = () => {
-    const span = maxVal - minVal || 1;
-    const percent = ((currentValue - minVal) / span) * 100;
-    trackContainer.style.setProperty("--slider-progress", `${percent}%`);
+  /** Repaint the progress fill and the thumb position, snapped to device pixels. */
+  const paint = (ratioOverride = null) => {
+    const ratio = ratioOverride !== null ? ratioOverride : getTargetRatio();
+    if (ratioOverride === null) visualRatio = ratio;
+    const w = trackContainer.clientWidth;
+    if (w > 0) {
+      const dpr = window.devicePixelRatio || 1;
+      const snappedPx = Math.round(ratio * w * dpr) / dpr;
+      trackContainer.style.setProperty("--slider-progress", `${snappedPx}px`);
+    } else {
+      trackContainer.style.setProperty("--slider-progress", `${ratio * 100}%`);
+    }
   };
+
+  const startDragLerp = () => {
+    if (visualRatio === null) visualRatio = getTargetRatio();
+    if (dragRafId) return;
+    dragLastTs = performance.now();
+
+    const tick = (now) => {
+      const dt = Math.min((now - dragLastTs) / 1000, 0.05);
+      dragLastTs = now;
+      const targetRatio = getTargetRatio();
+      const w = trackContainer.clientWidth || 200;
+      const diffPx = Math.abs(targetRatio - visualRatio) * w;
+
+      if (diffPx < 0.25) {
+        visualRatio = targetRatio;
+        dragRafId = null;
+        paint(targetRatio);
+        return;
+      }
+
+      const alpha = 1 - Math.exp(-26 * dt);
+      visualRatio += (targetRatio - visualRatio) * alpha;
+      paint(visualRatio);
+      dragRafId = requestAnimationFrame(tick);
+    };
+
+    dragRafId = requestAnimationFrame(tick);
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => paint());
+    ro.observe(trackContainer);
+  }
 
   const setDisabled = (val) => {
     isDisabled = !!val;
@@ -233,12 +295,16 @@ export function createSlider({
   // Native drag / click / keyboard movement.
   range.addEventListener("input", () => {
     if (isDisabled) return;
-    clearAnimation();
+    if (animTimer) {
+      clearTimeout(animTimer);
+      animTimer = null;
+    }
+    trackContainer.classList.remove("is-animating");
     const numericVal = roundToStep(parseFloat(range.value));
     const changed = numericVal !== currentValue;
     currentValue = numericVal;
     numInput.value = numericVal;
-    paint();
+    startDragLerp();
     if (changed) onChange?.(numericVal);
   });
 
@@ -266,11 +332,44 @@ export function createSlider({
     }
   });
 
-  resetBtn.addEventListener("click", async (e) => {
-    if (isDisabled) return;
+  // Dedicated circular hold-to-confirm for slider reset (conic-gradient ring).
+  resetBtn.style.setProperty("--slider-hold-duration", `${SLIDER_RESET_HOLD_MS}ms`);
+  let resetHoldTimer = null;
+  const cancelResetHold = () => {
+    if (resetHoldTimer) {
+      clearTimeout(resetHoldTimer);
+      resetHoldTimer = null;
+    }
+    resetBtn.classList.remove("is_holding");
+  };
+  const startResetHold = () => {
+    if (isDisabled || resetHoldTimer) return;
+    resetBtn.classList.add("is_holding");
+    resetHoldTimer = setTimeout(() => {
+      resetHoldTimer = null;
+      resetBtn.classList.remove("is_holding");
+      setValue(defaultVal, { trigger: true, commit: true });
+    }, SLIDER_RESET_HOLD_MS);
+  };
+  resetBtn.addEventListener("click", (e) => {
     e.preventDefault();
-    if (!(await confirmReset())) return;
-    setValue(defaultVal, { trigger: true, commit: true });
+  });
+  resetBtn.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    startResetHold();
+  });
+  resetBtn.addEventListener("pointerup", cancelResetHold);
+  resetBtn.addEventListener("pointerleave", cancelResetHold);
+  resetBtn.addEventListener("pointercancel", cancelResetHold);
+  resetBtn.addEventListener("blur", cancelResetHold);
+  resetBtn.addEventListener("keydown", (e) => {
+    if (e.key === " " && !e.repeat) {
+      e.preventDefault();
+      startResetHold();
+    }
+  });
+  resetBtn.addEventListener("keyup", (e) => {
+    if (e.key === " ") cancelResetHold();
   });
 
   decBtn.addEventListener("click", (e) => {

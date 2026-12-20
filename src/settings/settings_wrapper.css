@@ -105,10 +105,24 @@
   }
 
   #action_buttons.setting_toggle_btn_opened,
-  #action_buttons.wallpaper_switcher_opened {
+  #action_buttons.wallpaper_switcher_opened,
+  #action_buttons.search_overlay_opened {
     opacity: 0 !important;
     pointer-events: none !important;
     transition: opacity 0.3s var(--expo_out) 0s;
+  }
+
+  .action_buttons_divider {
+    width: 1px;
+    height: 18px;
+    margin: 0 3px;
+    background-color: var(--divider);
+    border-radius: 1px;
+    flex-shrink: 0;
+  }
+
+  #action_buttons .hidden {
+    display: none !important;
   }
 
   /* "Hide action buttons": the group keeps its place but is transparent until

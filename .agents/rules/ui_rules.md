@@ -66,16 +66,24 @@ Follow these rules whenever adding or changing user-facing markup, styles, contr
 
 Use the shared UI components through `src/core/ui.js` and their implementations under `src/core/ui/`. Confirm the current API before use; do not recreate a component that already exists.
 
-### Buttons
+### Buttons (`.btn`)
 
-- Use `.btn` for standard bar-style actions and settings rows. Its layout is three zones: optional leading icon, label/description body, and optional trailing action.
-- Use `<div class="btn_body">` with `.btn_title` and optional `.btn_desc` for a two-line row; a single-line action may use a simple label. Keep the leading icon optional and aligned with the title.
-- Let `initButtons(rootNode)` generate the trailing affordance from `data-action`: `submenu` adds a right chevron, `dropdown` adds a down chevron, and `toggle` adds a switch track. Never hand-write these trailing arrows or switch tracks.
-- Use only the existing default glass, `data-variant="danger"`, and `data-variant="ghost"` (no background/border) variants. Reserve the danger variant for destructive or irreversible actions. Use `.btn.btn_icon` for compact round icon-only buttons (combine with `data-variant="ghost"` for transparent icon buttons).
-- Toggles are a `.btn[data-action="toggle"]` label containing a real checkbox. Keep the text and checkbox in the same label so the control remains operable as a single target. Do not replace it with a decorative switch.
-- Color pickers are a `.btn[data-action="color"]` label containing a hidden native `<input type="color">`; `initButtons` renders the trailing hex readout and swatch (`.btn_color_trail`) and keeps them synced. Create them with `createButton({ action: "color", icon: "colorPicker", title, dataI18n, value, onChange })` (the element exposes a `value` getter/setter) and update externally with `setColorButtonValue(btn, hex)`. Do not hand-write the swatch markup.
-- `createButton({ id, icon, title, dataI18n, desc, action, variant, checked, value, onClick, onChange })` is available for programmatic creation. `initButtons(rootNode)` also initializes/upgrades custom selects and synchronizes dropdown selection.
-- Bare buttons remain appropriate for intentional icon-only or compact controls such as slider steppers, floating controls, and navigation items. Do not revive removed legacy button classes such as `.btn_liked`, `.icon_button`, `.submenu_button`, `.btn_warning`, or `.danger_btn`.
+- Use `.btn` (`src/core/ui/button.{js,css}`) strictly for **single-line pill action buttons** (`height: 40px; border-radius: 20px; border: none; padding: 0 20px;`) — **never put subtitles inside `.btn`**.
+- Supported forms: default pill button (`.btn` or bare `<button>`), **icon button** (leading icon + label text), **icon-only button** (`.btn.btn_icon`, circular `36×36`), `data-variant="danger"`, `data-variant="ghost"`, and hold-to-confirm (`data-variant="hold"` / `data-hold="<ms>"`).
+- Dropdown triggers (`[data-action="dropdown"]`) remain owned by `src/core/ui/dropdown.css` and are decoupled from `.btn` chrome.
+- Use `createButton({ id, icon, iconOnly, title, dataI18n, variant, hold, onClick })` for programmatic creation. `initButtons(rootNode)` initializes hold buttons, dropdown chevrons, `.field` rows (`initFields`), and custom selects in the same subtree.
+- Do not revive removed legacy button classes such as `.btn_liked`, `.icon_button`, `.submenu_button`, `.btn_warning`, or `.danger_btn`.
+
+### Interactive Fields (`.field`)
+
+- Use `.field` (`src/core/ui/field.{js,css}`) for **flat, borderless, backgroundless settings rows** supporting an optional subtitle (`.field_desc`).
+- When `.field_desc` is present, CSS Grid places the leading icon inline beside `.field_title`, aligns `.field_desc` flush left, and vertically centers the trailing affordance on the right.
+- Supported `data-field` types:
+  - `toggle`: `<label class="field" data-field="toggle">` wrapping a hidden `<input type="checkbox">`; `initFields` renders `.ts-track > .ts-thumb`.
+  - `submenu`: `<button class="field" data-field="submenu">`; `initFields` renders trailing right chevron (`.field_action_icon`).
+  - `external`: `<a class="field" data-field="external" target="_blank">` or `<button>`; `initFields` renders trailing external link icon (`Icons.externalLink`).
+  - `color`: `<label class="field" data-field="color">` wrapping a hidden `<input type="color">`; `initFields` renders hex readout + swatch (`.field_color_trail`). Use `setColorFieldValue(field, hex)` to update externally.
+- Use `createField({ id, icon, title, dataI18n, desc, type, checked, value, href, onClick, onChange })` for programmatic creation.
 
 ### Dropdowns and fields
 

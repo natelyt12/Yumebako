@@ -20,7 +20,7 @@
     gap: 6px !important;
   }
 
-  .grid_2col > *:not(.dropdown_item):not([data-action="toggle"]) {
+  .grid_2col > *:not(.dropdown_item):not([data-field="toggle"]) {
     grid-column: span 2;
   }
 

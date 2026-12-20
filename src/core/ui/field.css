@@ -1,0 +1,290 @@
+@layer components {
+  /* ============================================================================
+   INTERACTIVE FIELD COMPONENT (.field)
+   ============================================================================
+   Flat, borderless, backgroundless settings row supporting an optional subtitle.
+   Decoupled from filled `.btn` pill chrome so neither component overrides the other.
+
+   Types via `data-field`:
+     toggle   -> <label class="field" data-field="toggle"> with hidden checkbox
+     submenu  -> <button class="field" data-field="submenu"> with chevron right
+     external -> <a/button class="field" data-field="external"> with external icon
+     color    -> <label class="field" data-field="color"> with hidden color input
+   ============================================================================ */
+
+  .field {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    height: auto;
+    padding: 4px 0;
+    margin: 0;
+    box-sizing: border-box;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    border-radius: 0;
+    color: var(--text-primary);
+    font-size: 1em;
+    font-family: inherit;
+    font-weight: 400;
+    line-height: 20px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    flex: none;
+    user-select: none;
+    transition: opacity 0.2s var(--ease_out);
+  }
+
+  .field:hover:not([data-field="toggle"]):not([data-field="color"]) {
+    opacity: 0.85;
+  }
+
+  .field:active:not([data-field="toggle"]):not([data-field="color"]) {
+    opacity: 0.7;
+  }
+
+  .field:disabled,
+  .field[disabled] {
+    pointer-events: none;
+    opacity: 0.5;
+  }
+
+  /* Leading icon */
+  .field > i[data-icon]:first-child,
+  .field > svg:first-child {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+  }
+
+  .field > i[data-icon]:first-child > svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+
+  /* Body */
+  .field_body {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .field_title {
+    font-weight: 400;
+    line-height: 20px;
+    color: var(--text-primary);
+  }
+
+  .field_desc {
+    font-size: 0.8em;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    white-space: normal;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  /* Trailing action icon (submenu chevron / external link arrow) */
+  .field > .field_action_icon,
+  .field > .ts-track,
+  .field > .field_color_trail {
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+
+  .field > .field_action_icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+  }
+
+  .field > .field_action_icon svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+  }
+
+  /* Multi-line layout with subtitle: leading icon sits beside the title,
+     subtitle starts flush left, trailing control centers vertically on the right. */
+  .field:has(.field_desc) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 8px;
+    row-gap: 4px;
+    align-items: center;
+  }
+
+  .field:has(.field_desc) > .field_body {
+    display: contents;
+  }
+
+  .field:has(.field_desc) > i[data-icon]:first-child,
+  .field:has(.field_desc) > svg:first-child {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .field:has(.field_desc) .field_title {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .field:has(.field_desc):not(:has(> i[data-icon]:first-child)):not(:has(> svg:first-child)) .field_title {
+    grid-column: 1 / 3;
+  }
+
+  .field:has(.field_desc) .field_desc {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  .field:has(.field_desc) > .field_action_icon,
+  .field:has(.field_desc) > .ts-track,
+  .field:has(.field_desc) > .field_color_trail {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    align-self: center;
+    margin-left: 4px;
+  }
+
+  /* --- Toggle Field (Material 3 Expressive Toggle Switch) --- */
+  .field[data-field="toggle"] > input[type="checkbox"] {
+    position: absolute;
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  :root {
+    --ts-track-width: 40px;
+    --ts-track-height: 24px;
+    --ts-thumb-size-off: 10px;
+    --ts-thumb-size-on: 16px;
+
+    /* Unselected (OFF) */
+    --ts-track-off-bg: rgba(255, 255, 255, 0.06);
+    --ts-track-off-border: rgba(255, 255, 255, 0.24);
+    --ts-thumb-off-color: rgba(255, 255, 255, 0.65);
+
+    /* Selected (ON) */
+    --ts-track-on-bg: #ffffff;
+    --ts-track-on-border: #ffffff;
+    --ts-thumb-on-color: #454545;
+  }
+
+  .ts-track {
+    width: var(--ts-track-width);
+    height: var(--ts-track-height);
+    background-color: var(--ts-track-off-bg);
+    border: 1.5px solid var(--ts-track-off-border);
+    border-radius: 999px;
+    position: relative;
+    box-sizing: border-box;
+    transition:
+      background-color 0.24s cubic-bezier(0.2, 0, 0, 1),
+      border-color 0.24s cubic-bezier(0.2, 0, 0, 1);
+    flex-shrink: 0;
+    pointer-events: none;
+  }
+
+  .ts-thumb {
+    position: absolute;
+    top: 50%;
+    left: 4px;
+    width: var(--ts-thumb-size-off);
+    height: var(--ts-thumb-size-off);
+    background-color: var(--ts-thumb-off-color);
+    border-radius: 50%;
+    transform: translate(0, -50%);
+    transition:
+      transform 0.28s cubic-bezier(0.2, 0, 0, 1),
+      width 0.24s cubic-bezier(0.2, 0, 0, 1),
+      height 0.24s cubic-bezier(0.2, 0, 0, 1),
+      background-color 0.24s cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .field[data-field="toggle"]:hover .ts-track {
+    border-color: rgba(255, 255, 255, 0.4);
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+
+  .field[data-field="toggle"]:hover .ts-thumb {
+    background-color: rgba(255, 255, 255, 0.9);
+  }
+
+  .field[data-field="toggle"] input:checked + .ts-track {
+    background-color: var(--ts-track-on-bg);
+    border-color: var(--ts-track-on-border);
+  }
+
+  .field[data-field="toggle"] input:checked + .ts-track .ts-thumb {
+    width: var(--ts-thumb-size-on);
+    height: var(--ts-thumb-size-on);
+    background-color: var(--ts-thumb-on-color);
+    transform: translate(
+      calc(var(--ts-track-width) - var(--ts-thumb-size-on) - 8px),
+      -50%
+    );
+  }
+
+  .field[data-field="toggle"]:hover input:checked + .ts-track {
+    background-color: #f0f0f5;
+    border-color: #f0f0f5;
+  }
+
+  /* --- Color Picker Field --- */
+  .field[data-field="color"] {
+    position: relative;
+  }
+
+  .field[data-field="color"] > input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .field_color_trail {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .field_color_hex {
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    transition: color 0.2s var(--ease_out);
+  }
+
+  .field_color_swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background-color: var(--field-color-value, #ffffff);
+    border: 1.5px solid rgba(255, 255, 255, 0.4);
+    box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.2);
+    transition: border-color 0.2s var(--ease_out);
+  }
+
+  .field[data-field="color"]:hover .field_color_hex {
+    color: var(--text-primary);
+  }
+
+  .field[data-field="color"]:hover .field_color_swatch {
+    border-color: rgba(255, 255, 255, 0.8);
+  }
+}

@@ -18,6 +18,8 @@ import clockIcon from "@phosphor-icons/core/assets/regular/clock.svg?raw";
 import cloudIcon from "@phosphor-icons/core/assets/regular/cloud.svg?raw";
 import cloudArrowDownIcon from "@phosphor-icons/core/assets/regular/cloud-arrow-down.svg?raw";
 import infoIcon from "@phosphor-icons/core/assets/regular/info.svg?raw";
+import xCircleIcon from "@phosphor-icons/core/assets/regular/x-circle.svg?raw";
+import warningIcon from "@phosphor-icons/core/assets/regular/warning.svg?raw";
 import bugIcon from "@phosphor-icons/core/assets/regular/bug.svg?raw";
 import uploadSimpleIcon from "@phosphor-icons/core/assets/regular/upload-simple.svg?raw";
 import checkSquareIcon from "@phosphor-icons/core/assets/regular/check-square.svg?raw";
@@ -32,7 +34,7 @@ import paletteIcon from "@phosphor-icons/core/assets/regular/palette.svg?raw";
 import paintBrushIcon from "@phosphor-icons/core/assets/regular/paint-brush.svg?raw";
 import wavesIcon from "@phosphor-icons/core/assets/regular/waves.svg?raw";
 import sparkleIcon from "@phosphor-icons/core/assets/regular/sparkle.svg?raw";
-import playIcon from "@phosphor-icons/core/assets/regular/play.svg?raw";
+import monitorPlayIcon from "@phosphor-icons/core/assets/regular/monitor-play.svg?raw";
 import filmStripIcon from "@phosphor-icons/core/assets/regular/film-strip.svg?raw";
 import starIcon from "@phosphor-icons/core/assets/regular/star.svg?raw";
 import starFillIcon from "@phosphor-icons/core/assets/fill/star-fill.svg?raw";
@@ -41,20 +43,21 @@ import pencilSimpleIcon from "@phosphor-icons/core/assets/regular/pencil-simple.
 import prohibitIcon from "@phosphor-icons/core/assets/regular/prohibit.svg?raw";
 import dragHandleIcon from "@phosphor-icons/core/assets/regular/dots-six-vertical.svg?raw";
 import magnifyingGlassIcon from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
+import arrowSquareOutIcon from "@phosphor-icons/core/assets/regular/arrow-square-out.svg?raw";
 import calculatorIcon from "@phosphor-icons/core/assets/regular/calculator.svg?raw";
 import copyIcon from "@phosphor-icons/core/assets/regular/copy.svg?raw";
 import caretUpIcon from "@phosphor-icons/core/assets/regular/caret-up.svg?raw";
 import bookmarkSimpleIcon from "@phosphor-icons/core/assets/regular/bookmark-simple.svg?raw";
-import providerGoogleIcon from "../widgets/search/icons/google.svg?raw";
-import providerDuckDuckGoIcon from "../widgets/search/icons/duckduckgo.svg?raw";
-import providerBingIcon from "../widgets/search/icons/bing.svg?raw";
-import providerBraveIcon from "../widgets/search/icons/brave.svg?raw";
-import providerGoogleAIIcon from "../widgets/search/icons/google-ai.svg?raw";
-import providerYouTubeIcon from "../widgets/search/icons/youtube.svg?raw";
-import providerGitHubIcon from "../widgets/search/icons/github.svg?raw";
-import providerRedditIcon from "../widgets/search/icons/reddit.svg?raw";
-import providerPinterestIcon from "../widgets/search/icons/pinterest.svg?raw";
-import providerSpotifyIcon from "../widgets/search/icons/spotify.svg?raw";
+import providerGoogleIcon from "../search/core/icons/google.svg?raw";
+import providerDuckDuckGoIcon from "../search/core/icons/duckduckgo.svg?raw";
+import providerBingIcon from "../search/core/icons/bing.svg?raw";
+import providerBraveIcon from "../search/core/icons/brave.svg?raw";
+import providerGoogleAIIcon from "../search/core/icons/google-ai.svg?raw";
+import providerYouTubeIcon from "../search/core/icons/youtube.svg?raw";
+import providerGitHubIcon from "../search/core/icons/github.svg?raw";
+import providerRedditIcon from "../search/core/icons/reddit.svg?raw";
+import providerPinterestIcon from "../search/core/icons/pinterest.svg?raw";
+import providerSpotifyIcon from "../search/core/icons/spotify.svg?raw";
 
 function withSize(svg, size = 24, style = "") {
   return svg.replace(
@@ -94,6 +97,10 @@ dragHandle: withSize(dragHandleIcon, 16),
   sidebar_weather: withSize(cloudIcon),
   sidebar_search: withSize(magnifyingGlassIcon),
   sidebar_info: withSize(infoIcon),
+  notifInfo: withSize(infoIcon, 18),
+  notifSuccess: withSize(checkIcon, 18),
+  notifError: withSize(xCircleIcon, 18),
+  notifWarning: withSize(warningIcon, 18),
   sidebar_debug: withSize(bugIcon),
   upload: withSize(uploadSimpleIcon, 20),
   selectMode: withSize(checkSquareIcon, 20),
@@ -109,6 +116,7 @@ dragHandle: withSize(dragHandleIcon, 16),
   changeWallpaper: withSize(arrowClockwiseIcon, 20),
   arrowClockwise: withSize(arrowClockwiseIcon, 20),
   viewSource: withSize(linkSimpleIcon, 32),
+  externalLink: withSize(arrowSquareOutIcon, 18),
   addToCollection: withSize(starIcon, 16),
   star: withSize(starIcon, 16),
   starFill: withSize(starFillIcon, 16),
@@ -123,7 +131,7 @@ dragHandle: withSize(dragHandleIcon, 16),
   wavySettings: withSize(wavesIcon, 18),
   parallaxSettings: withSize(arrowsOutCardinalIcon, 18),
   particlesSettings: withSize(sparkleIcon, 18),
-  onloadSettings: withSize(playIcon, 18),
+  onloadSettings: withSize(monitorPlayIcon, 18),
   videoBadge: withSize(filmStripIcon, 16),
   imageBadge: withSize(imageIcon, 16),
   addMore: withSize(plusIcon, 40),

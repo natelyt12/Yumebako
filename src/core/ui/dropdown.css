@@ -39,16 +39,18 @@
 
   /* --- Trigger (mirrors `select, .native_select` in controls.css) ---------- */
   .btn[data-action="dropdown"] {
+    position: relative;
     /* Layout: label left, chevron pinned right. */
     display: flex;
     align-items: center;
     justify-content: flex-start;
+    gap: 10px;
     text-align: left;
     width: 100%;
     /* Same field chrome as `.native_select`. */
     background-color: var(--button);
-    border: 1px solid var(--glass-border-sm);
-    border-radius: 10px;
+    border: none;
+    border-radius: 20px;
     box-shadow: none;
     color: var(--text-primary);
     height: 40px;
@@ -57,19 +59,16 @@
     font-family: inherit;
     line-height: normal;
     /* Horizontal padding only: the right side reserves room for the chevron,
-       like the select's `0 36px 0 14px`, while the vertical padding stays a
+       like the select's `0 36px 0 18px`, while the vertical padding stays a
        concern of `.btn` so a two-line trigger keeps its own spacing. */
-    padding-left: 14px;
+    padding-left: 18px;
     padding-right: 36px;
-    transition:
-      background-color 0.2s var(--ease_out),
-      border-color 0.2s var(--ease_out);
+    transition: background-color 0.2s var(--ease_out);
   }
 
   .btn[data-action="dropdown"]:hover,
   .btn[data-action="dropdown"].btn_active {
     background-color: var(--button-hov);
-    border-color: var(--glass-border);
   }
 
   /* The label fills the trigger; the chevron is out of flow so it never shifts it. */
@@ -109,10 +108,22 @@
   .btn[data-action="dropdown"] > i[data-icon]:first-child,
   .btn[data-action="dropdown"] > svg:first-child {
     flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+  }
+
+  .btn[data-action="dropdown"] > i[data-icon]:first-child > svg {
+    width: 18px;
+    height: 18px;
+    display: block;
   }
 
   /* --- Panel (mirrors the native option list) ------------------------------ */
   .dropdown {
+    --dd-radius: 18px;
+    --dd-border: 1px;
+    --dd-pad: 4px;
+    --dd-gap: 2px;
     position: absolute;
     top: calc(100% + 6px);
     left: 0;
@@ -123,8 +134,8 @@
     background-color: var(--bg-panel);
     -webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
     backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
-    border: 1px solid var(--glass-border);
-    border-radius: 10px;
+    border: var(--dd-border) solid var(--glass-border);
+    border-radius: var(--dd-radius);
     pointer-events: none;
     box-sizing: border-box;
 
@@ -168,6 +179,8 @@
     bottom: 0;
     left: 0;
     width: 100%;
+    padding: var(--dd-pad);
+    gap: var(--dd-gap);
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -191,13 +204,14 @@
     text-align: left;
     /* Reset the base button box so a <button> item matches a <div> item. */
     width: 100%;
-    height: 40px;
-    min-height: 40px;
+    height: 38px;
+    min-height: 38px;
     box-sizing: border-box;
     margin: 0;
     background-color: transparent;
     border: none;
     border-color: transparent;
+    border-radius: calc(var(--dd-radius) - var(--dd-pad));
     box-shadow: none;
     font-size: inherit;
     font-family: inherit;
@@ -205,7 +219,7 @@
     font-weight: 400;
     color: var(--text-primary);
     gap: 0;
-    padding: 0 14px;
+    padding: 0 10px;
     /* Items can be <div> rows too, so they need the pointer affordance here. */
     cursor: pointer;
     transition:
@@ -223,7 +237,7 @@
 
   /* Only value rows reserve the checkmark gutter; action rows stay flush. */
   .dropdown_item[data-value] {
-    padding-right: 36px;
+    padding-right: 32px;
     position: relative;
   }
 
@@ -239,7 +253,7 @@
   .dropdown_item[data-selected="true"]::before {
     content: "";
     position: absolute;
-    right: 14px;
+    right: 10px;
     top: 50%;
     width: 14px;
     height: 14px;

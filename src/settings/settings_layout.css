@@ -119,8 +119,8 @@
   .tab_content {
     display: none;
     flex-direction: column;
-    gap: 8px;
-    padding: 12px 16px;
+    gap: 12px;
+    padding: 14px 18px;
     animation: fadeIn 0.4s var(--expo_out);
   }
 
@@ -148,13 +148,13 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 16px;
+    gap: 12px;
+    padding: 18px;
   }
 
   .submenu_body .setting_section {
-    padding: 16px;
-    gap: 8px;
+    padding: 18px;
+    gap: 12px;
   }
 
   .setting_title {
@@ -162,13 +162,13 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 18px 0 2px 0;
-    padding: 4px 2px;
-    color: var(--text-muted);
-    font-size: 0.78rem;
+    margin: 20px 0 0 0;
+    padding: 0;
+    color: var(--text-secondary);
+    font-size: 0.76rem;
     font-weight: 500;
     text-transform: uppercase;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     user-select: none;
     transition: color 0.25s var(--smooth);
   }
@@ -263,24 +263,6 @@
 
   .checkbox_tooltip_group > .tooltip {
     padding: 0;
-  }
-
-  /* Toggle switch (`.btn[data-action="toggle"]`).
-   `flex: none` keeps the bar at its intrinsic height: toggles are always
-   column-stacked (options list, submenu section, checkbox group), and a `flex: 1`
-   basis of 0 made them stretch in the definite-height submenu column — one grew
-   tall, the two-line one got squeezed until its text clipped.
-   `height`/`min-height` stay `!important` so they remain the fallback for
-   `.effects_column .btn[data-action="toggle"]` (effects.css), which re-asserts
-   them; every other property comes from the shared `.btn` layout. */
-  .btn[data-action="toggle"] {
-    flex: none;
-    user-select: none;
-  }
-
-  .btn[data-action="toggle"]:not(:has(.btn_desc)) {
-    height: 40px !important;
-    min-height: 40px !important;
   }
 
   #setting_info {

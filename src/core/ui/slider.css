@@ -1,10 +1,16 @@
+@property --slider-hold-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 @layer components {
   /* Custom Slider Group Component (Minimalist & Modern) */
 
   .custom_slider_group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 2px;
     width: 100%;
   }
 
@@ -53,7 +59,7 @@
 
   .slider_unit {
     opacity: 0.6;
-    min-width: var(--slider-unit-width, 48px);
+    min-width: var(--slider-unit-width, 28px);
     width: auto;
     text-align: left;
     display: inline-block;
@@ -63,41 +69,71 @@
     text-overflow: ellipsis;
   }
 
-  .slider_reset_btn {
-    padding: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+  .custom_slider_group .slider_reset_btn {
+    position: relative;
     width: 28px;
     height: 28px;
-    border-radius: 8px;
+    color: var(--text-primary);
   }
 
-  .slider_reset_btn svg {
+  .custom_slider_group .slider_reset_btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    padding: 2px;
+    background: conic-gradient(
+      rgba(255, 255, 255, 0.95) var(--slider-hold-angle),
+      transparent 0
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0;
+    transition:
+      --slider-hold-angle 180ms var(--ease_out),
+      opacity 160ms var(--ease_out);
+  }
+
+  .custom_slider_group .slider_reset_btn.is_holding::before {
+    --slider-hold-angle: 360deg;
+    opacity: 1;
+    transition:
+      --slider-hold-angle var(--slider-hold-duration, 550ms) linear,
+      opacity 80ms var(--ease_out);
+  }
+
+  .custom_slider_group .slider_reset_btn svg {
     width: 14px;
     height: 14px;
-    opacity: 0.8;
+    opacity: 0.9;
+    transition: opacity 0.2s ease;
   }
 
-  .slider_reset_btn:hover {
+  .custom_slider_group .slider_reset_btn:hover svg {
     opacity: 1;
   }
 
   :root {
-    --slider-track-height: 30px;
-    --slider-rail-height: 3px;
+    --slider-track-height: 34px;
+    --slider-rail-height: 12px;
     --slider-thumb-width: 2px;
-    --slider-thumb-height: 25px;
-    --slider-thumb-gap: 3px;
-    --slider-num-width: 70px;
-    --slider-unit-width: 48px;
+    --slider-thumb-height: 30px;
+    --slider-thumb-gap: 6px;
+    --slider-num-width: 56px;
+    --slider-unit-width: 28px;
   }
 
   .slider_row_container {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 6px;
     width: 100%;
     /* The thin vertical thumb reads as a horizontal resize handle, so the
        pointer becomes one over the whole drag row (including the 1–2px gaps
@@ -118,7 +154,7 @@
     flex: 1;
     min-width: 0;
     height: var(--slider-track-height, 28px);
-    margin: 0 2px;
+    margin: 0;
     cursor: ew-resize;
     user-select: none;
   }
@@ -128,20 +164,20 @@
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
-    height: var(--slider-rail-height, 4px);
-    border-radius: 999px;
+    height: var(--slider-rail-height, 12px);
     pointer-events: none;
     transition: background-color 0.2s var(--smooth);
   }
 
-  /* Fill stops short of the thumb; rail resumes after it — that is the gap. */
+  /* Fill stops short of the thumb; rail resumes after it — M3 Expressive asymmetric radii. */
   .slider_fill {
     left: 0;
     width: max(
       0px,
       calc(var(--slider-progress, 50%) - var(--slider-gap-offset))
     );
-    background-color: var(--text-primary);
+    border-radius: calc(var(--slider-rail-height) / 2) 2.5px 2.5px calc(var(--slider-rail-height) / 2);
+    background-color: rgba(255, 255, 255, 0.85);
   }
 
   .slider_rail {
@@ -153,7 +189,22 @@
       0px,
       calc(100% - var(--slider-progress, 50%) - var(--slider-gap-offset))
     );
-    background-color: var(--divider);
+    border-radius: 2.5px calc(var(--slider-rail-height) / 2) calc(var(--slider-rail-height) / 2) 2.5px;
+    background-color: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+  }
+
+  /* M3 end-stop dot inside the inactive track. */
+  .slider_rail::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.55);
+    transform: translateY(-50%);
   }
 
   /* Thin vertical bar thumb. */
@@ -165,12 +216,9 @@
     height: var(--slider-thumb-height, 22px);
     border-radius: 999px;
     background-color: #ffffff;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
     transform: translate(-50%, -50%);
     pointer-events: none;
-    transition:
-      transform 0.15s var(--smooth),
-      box-shadow 0.15s var(--smooth);
+    transition: transform 0.15s var(--smooth);
   }
 
   .custom_slider_track_container.is-animating .slider_fill {
@@ -189,8 +237,7 @@
   .custom_slider_track_container.is-animating .slider_thumb {
     transition:
       left 0.35s var(--expo_out),
-      transform 0.15s var(--smooth),
-      box-shadow 0.15s var(--smooth);
+      transform 0.15s var(--smooth);
   }
 
   .custom_slider_track_container:hover .slider_fill {
@@ -198,13 +245,15 @@
   }
 
   .custom_slider_track_container:hover .slider_rail {
-    background-color: rgba(255, 255, 255, 0.28);
+    background-color: rgba(255, 255, 255, 0.24);
   }
 
-  .custom_slider_track_container:hover .slider_thumb,
+  .custom_slider_track_container:hover .slider_thumb {
+    transform: translate(-50%, -50%) scaleY(1.14);
+  }
+
   .custom_slider_track_container:active .slider_thumb {
-    transform: translate(-50%, -50%) scale(1.12);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    transform: translate(-50%, -50%) scaleY(1.18);
   }
 
   /* Transparent native range overlay. The real thumb is 1px so the value/track
@@ -257,27 +306,20 @@
     opacity: 0.4;
   }
 
-  .slider_step_btn {
+  .custom_slider_group .slider_step_btn {
     width: 28px;
     height: 28px;
-    padding: 0;
-    font-size: 0.85em;
-    font-weight: 500;
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 8px;
+    color: var(--text-primary);
   }
 
-  .slider_step_btn svg {
+  .custom_slider_group .slider_step_btn svg {
     width: 12px;
     height: 12px;
-    opacity: 0.8;
+    opacity: 0.9;
     transition: opacity 0.2s ease;
   }
 
-  .slider_step_btn:hover svg {
+  .custom_slider_group .slider_step_btn:hover svg {
     opacity: 1;
   }
 

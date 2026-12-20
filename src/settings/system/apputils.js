@@ -131,23 +131,13 @@ function initDebug() {
 
     if (resetSettingsBtn) {
         resetSettingsBtn.addEventListener("click", async () => {
-            const confirmed = await showConfirm(t("sp.danger_zone.reset_msg"), {
-                title: t("sp.danger_zone.reset_title"),
-                okText: t("sp.danger_zone.reset_settings", "Đặt lại cài đặt"),
-                isDanger: true,
-                anchor: resetSettingsBtn,
-                placement: "top-right"
-            });
-
-            if (confirmed) {
-                const { clearStore } = await import("/src/core/db.js");
-                await clearStore();
-                await clearStore("mediaData");
-                localStorage.clear();
-                setTimeout(() => {
-                    location.reload();
-                }, 800);
-            }
+            const { clearStore } = await import("/src/core/db.js");
+            await clearStore();
+            await clearStore("mediaData");
+            localStorage.clear();
+            setTimeout(() => {
+                location.reload();
+            }, 800);
         });
     }
 }

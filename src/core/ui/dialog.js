@@ -14,6 +14,7 @@ let currentZIndex = 50;
  * @param {string} [options.okText] - Confirm button label.
  * @param {string} [options.cancelText] - Cancel button label.
  * @param {boolean} [options.isDanger=false] - Whether this is a destructive action (styles confirm button with data-variant="danger").
+ * @param {boolean} [options.okHold=false] - Require hold-to-confirm on the accept button.
  * @param {string} [options.width="380px"] - Dialog card width.
  * @returns {Promise<boolean>} Resolves to true if confirmed, false otherwise.
  */
@@ -23,6 +24,7 @@ export function showConfirm(msg, options = {}) {
         okText = t("common.confirm", "Đồng ý"),
         cancelText = t("common.cancel", "Hủy"),
         isDanger = false,
+        okHold = false,
         width = "380px",
         content = null
     } = options;
@@ -51,7 +53,7 @@ export function showConfirm(msg, options = {}) {
             </div>
             <div class="dialog_actions">
                 <button id="dialog_cancel_btn" class="btn">${cancelText}</button>
-                <button id="dialog_ok_btn" class="btn"${isDanger ? ' data-variant="danger"' : ""}>${okText}</button>
+                <button id="dialog_ok_btn" class="btn"${isDanger ? ' data-variant="danger"' : ""}${okHold ? ' data-hold' : ""}>${okText}</button>
             </div>
         `;
 
@@ -83,7 +85,7 @@ export function showConfirm(msg, options = {}) {
                 e.preventDefault();
                 finish(false);
             } else if (e.key === "Enter") {
-                if (document.activeElement !== card.querySelector("#dialog_cancel_btn")) {
+                if (!okHold && document.activeElement !== card.querySelector("#dialog_cancel_btn")) {
                     e.preventDefault();
                     finish(true);
                 }

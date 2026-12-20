@@ -1,10 +1,10 @@
 @layer components {
-/* Notification Component */
+/* Notification Component (Dynamic Island Pill) */
 .notification_container {
     position: fixed;
     top: 12px;
-    left: 50%;
-    transform: translateX(-50%);
+    left: 16px;
+    right: 16px;
     z-index: var(--z-toast);
     display: flex;
     flex-direction: column;
@@ -14,38 +14,98 @@
 }
 
 .notification {
+    --notif-size: 40px;
+    min-height: var(--notif-size);
     background-color: var(--bg-panel);
     -webkit-backdrop-filter: blur(20px) saturate(180%) brightness(1.05);
     backdrop-filter: blur(20px) saturate(180%) brightness(1.05);
     color: var(--text-primary);
-    padding: 10px 16px;
-    border-radius: 12px;
+    padding: 9px 18px 9px 11px;
+    gap: 8px;
+    border-radius: 999px;
     border: 1px solid var(--glass-border-sm);
     box-shadow:
         0 8px 32px rgba(0, 0, 0, 0.4),
         inset 0 1px 0 var(--glass-inset);
-    max-width: min(calc(100vw - 32px), 900px);
+    max-width: min(calc(100vw - 32px), 720px);
+    box-sizing: border-box;
     position: relative;
     overflow: hidden;
-    animation: notification_slide_down 0.5s var(--expo_out) both;
+    animation: notification_island_in 0.34s var(--expo_out) both;
     pointer-events: auto;
     display: flex;
     align-items: center;
-    justify-content: center;
-    text-align: center;
+    justify-content: flex-start;
     transition:
-        opacity 0.4s var(--expo_out),
-        transform 0.4s var(--expo_out),
-        max-height 0.35s var(--expo_out),
-        padding 0.35s var(--expo_out),
-        margin 0.35s var(--expo_out),
-        border-width 0.35s var(--expo_out);
+        width 0.44s var(--expo_out),
+        height 0.44s var(--expo_out),
+        min-height 0.32s var(--expo_out),
+        padding 0.44s var(--expo_out),
+        gap 0.44s var(--expo_out),
+        opacity 0.32s var(--expo_out),
+        transform 0.32s var(--expo_out),
+        margin-bottom 0.32s var(--expo_out),
+        border-width 0.32s var(--expo_out);
 }
 
-@keyframes notification_slide_down {
+.notification.is-collapsed {
+    width: var(--notif-size) !important;
+    height: var(--notif-size) !important;
+    padding: 0 10px;
+    gap: 0;
+}
+
+.notification_icon {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+}
+
+.notification.success .notification_icon {
+    color: #4ade80;
+}
+
+.notification.error .notification_icon {
+    color: #ff5f5f;
+}
+
+.notification.warning .notification_icon {
+    color: #ffc72c;
+}
+
+.notification_text {
+    white-space: normal;
+    line-height: 1.35;
+    overflow: hidden;
+    min-width: 0;
+    opacity: 1;
+    transform: translateX(0);
+    transition:
+        opacity 0.24s var(--ease_out) 0.12s,
+        transform 0.34s var(--expo_out) 0.08s;
+}
+
+.notification.is-singleline .notification_text {
+    white-space: nowrap;
+}
+
+.notification.is-collapsed .notification_text {
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-6px);
+    transition:
+        opacity 0.16s var(--ease_out),
+        transform 0.22s var(--ease_out);
+}
+
+@keyframes notification_island_in {
     from {
         opacity: 0;
-        transform: translateY(20px) scale(0.96);
+        transform: translateY(-14px) scale(0.72);
     }
 
     to {
@@ -55,18 +115,24 @@
 }
 
 .notification.exit {
-    /* Collapsing values must out-rank the base button/input rules, so they stay
-       `!important` inside the same cascade layer. */
-    animation: notification_exit 0.35s var(--smooth) forwards;
-    max-height: 0 !important;
+    animation: notification_island_out 0.32s var(--expo_out) forwards;
+    height: 0 !important;
+    min-height: 0 !important;
     padding-top: 0 !important;
     padding-bottom: 0 !important;
-    margin-top: -10px !important;
+    margin-bottom: -10px !important;
     border-width: 0 !important;
     pointer-events: none;
+    transition:
+        height 0.32s var(--expo_out),
+        min-height 0.32s var(--expo_out),
+        padding-top 0.32s var(--expo_out),
+        padding-bottom 0.32s var(--expo_out),
+        margin-bottom 0.32s var(--expo_out),
+        border-width 0.32s var(--expo_out);
 }
 
-@keyframes notification_exit {
+@keyframes notification_island_out {
     from {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -74,7 +140,7 @@
 
     to {
         opacity: 0;
-        transform: translateY(-24px) scale(0.95);
+        transform: translateY(-16px) scale(0.72);
     }
 }
 
@@ -96,22 +162,34 @@
 
 .notification_progress {
     position: absolute;
+    top: 0;
     bottom: 0;
     left: 0;
-    height: 2px;
     width: 100%;
-    background-color: rgba(255, 255, 255, 0.5);
-    transform-origin: left;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.08);
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0;
+    transition: opacity 0.2s var(--ease_out);
+}
+
+.notification.is-running .notification_progress {
+    opacity: 1;
     animation: notification_progress_bar 5s linear forwards;
+}
+
+.notification.is-collapsed .notification_progress {
+    opacity: 0;
 }
 
 @keyframes notification_progress_bar {
     from {
-        transform: scaleX(1);
+        width: 100%;
     }
 
     to {
-        transform: scaleX(0);
+        width: var(--notif-circle-size, 38px);
     }
 }
 }
