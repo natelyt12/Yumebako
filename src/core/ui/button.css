@@ -19,7 +19,7 @@
   .btn:where(:not([data-action="dropdown"])) {
     --btn-radius: 20px;
     background-color: var(--button);
-    border: none;
+    border: 1px solid var(--glass-border-sm);
     box-shadow: none;
     border-radius: var(--btn-radius);
     color: var(--text-primary);
@@ -37,6 +37,9 @@
     justify-content: center;
     gap: 10px;
     font-weight: 400;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   /* Leading icon inside an icon button (icon + label) or icon-only button */
@@ -58,6 +61,14 @@
     display: flex;
     align-items: center;
     min-width: 0;
+  }
+
+  .btn:where(:not([data-action="dropdown"])) > span,
+  .btn_title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .btn_title {
@@ -86,6 +97,7 @@
   /* Danger variant */
   .btn[data-variant="danger"] {
     background-color: var(--color-danger);
+    border-color: var(--color-danger-border);
     color: #ffa0a0;
   }
 

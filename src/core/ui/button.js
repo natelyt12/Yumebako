@@ -41,9 +41,18 @@ export function initButtons(rootNode = document) {
   buttons.forEach((btn) => {
     if (btn.getAttribute("data-action") === "dropdown") {
       if (!btn.querySelector(".sbsctsvg")) {
+        // Value pickers use up-down chevrons; action menus (no data-value rows) keep chevronDown.
+        let panel = btn._dropdown || btn.nextElementSibling;
+        while (panel && !panel.classList?.contains("dropdown")) {
+          panel = panel.nextElementSibling;
+        }
+        const isValuePicker = Boolean(
+          panel?.querySelector(".dropdown_item[data-value]"),
+        );
+        const iconSvg = isValuePicker ? Icons.chevronUpDown : Icons.chevronDown;
         btn.insertAdjacentHTML(
           "beforeend",
-          `<div class="sbsctsvg">${Icons.chevronDown}</div>`,
+          `<div class="sbsctsvg">${iconSvg}</div>`,
         );
       }
     }

@@ -1,34 +1,14 @@
 @layer components {
   /* ============================================================================
-   CUSTOM DROPDOWN — single source of truth
+   CUSTOM DROPDOWN — Outer Morph + Inner Wrapper (Single-Scalar rAF Spring)
    ============================================================================
-   A custom dropdown is a value picker that replaces a native <select>, styled
-   to look and behave exactly like one. Everything that defines its appearance
-   lives in THIS file — edit here, not in buttons.css / submenus.css.
+   Geometry (`top`, `height`, `border-radius`, and inner vertical offset `top`)
+   is driven by a single scalar spring `p` in `dropdown.js` inside one rAF tick,
+   so the outer shell and inner content NEVER desync on rapid toggling.
 
-   Markup contract (all three parts are required):
-
-     <div class="dropdown_wrapper">                 wrapper (positioning context)
-       <button class="btn" data-action="dropdown">  trigger, mirrors <select>
-         <span class="selected_value">…</span>       current label (optional)
-         <div class="sbsctsvg"></div>                chevron (auto-rendered by JS)
-       </button>
-       <div class="dropdown">                       panel (the "option list")
-         <div class="dropdown_item" data-value="x">Label</div>
-         …
-       </div>
-     </div>
-
-   State classes / attributes:
-     .dropdown.opening            panel is open (wipe swept top -> bottom)
-     .dropdown.closing            panel wiping back out in reverse (bottom -> top)
-     .dropdown.open_upwards       panel flipped above the trigger
-     .btn[data-action="dropdown"].btn_active  trigger squared off while open
-     .dropdown_item[data-value]   a value row (gets the checkmark gutter)
-     .dropdown_item[data-selected="true"]  currently selected row (checkmark)
-
-   Action menus (rows WITHOUT data-value, e.g. "Add effect") are supported:
-   they get no checkmark and no gutter.
+   CSS only owns static layout, visual surface transitions (`background-color`,
+   `backdrop-filter`, `box-shadow`), item opacity fade, and the chevron/checkmark
+   cross-fade.
    ============================================================================ */
 
   /* --- Wrapper ------------------------------------------------------------- */
@@ -40,16 +20,14 @@
   /* --- Trigger (mirrors `select, .native_select` in controls.css) ---------- */
   .btn[data-action="dropdown"] {
     position: relative;
-    /* Layout: label left, chevron pinned right. */
     display: flex;
     align-items: center;
     justify-content: flex-start;
     gap: 10px;
     text-align: left;
     width: 100%;
-    /* Same field chrome as `.native_select`. */
     background-color: var(--button);
-    border: none;
+    border: 1px solid var(--glass-border-sm);
     border-radius: 20px;
     box-shadow: none;
     color: var(--text-primary);
@@ -58,25 +36,26 @@
     font-size: 1em;
     font-family: inherit;
     line-height: normal;
-    /* Horizontal padding only: the right side reserves room for the chevron,
-       like the select's `0 36px 0 18px`, while the vertical padding stays a
-       concern of `.btn` so a two-line trigger keeps its own spacing. */
     padding-left: 18px;
     padding-right: 36px;
     transition: background-color 0.2s var(--ease_out);
   }
 
   .btn[data-action="dropdown"]:hover,
-  .btn[data-action="dropdown"].btn_active {
+  .btn[data-action="dropdown"]:not(.is-capsule-trigger).btn_active {
     background-color: var(--button-hov);
   }
 
   /* The label fills the trigger; the chevron is out of flow so it never shifts it. */
   .btn[data-action="dropdown"] > .selected_value {
     margin-right: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  /* Chevron pinned at `right 12px`, matching the select's background SVG. */
+  /* Trailing icon pinned at `right 12px`. */
   .btn[data-action="dropdown"] > .sbsctsvg {
     position: absolute;
     right: 12px;
@@ -85,7 +64,6 @@
     display: flex;
     align-items: center;
     pointer-events: none;
-    perspective: 400px;
   }
 
   .btn[data-action="dropdown"] > .sbsctsvg svg,
@@ -93,15 +71,22 @@
     width: 18px;
     height: 18px;
     opacity: 0.7;
-    transform-style: preserve-3d;
-    transition: transform 0.4s var(--expo_out), opacity 0.2s ease;
+    transition:
+      transform 0.36s var(--expo_out),
+      opacity 0.2s ease;
   }
 
-  .btn[data-action="dropdown"].btn_active > .sbsctsvg svg,
-  .btn.btn_active > .sbsctsvg svg,
-  .dropdown_wrapper:has(.dropdown.opening) > .btn > .sbsctsvg svg {
-    transform: rotateX(180deg);
+  /* Action menu down-chevron rotates 180deg while open. */
+  .btn[data-action="dropdown"]:not(.is-capsule-trigger).btn_active > .sbsctsvg svg,
+  .dropdown_wrapper:has(.dropdown.opening.is-action-menu) > .btn > .sbsctsvg svg {
+    transform: rotate(180deg);
     opacity: 1;
+  }
+
+  /* Value picker trigger stays transparent while the capsule covers it,
+     but remains clickable so a click mid-close immediately reverses open. */
+  .btn[data-action="dropdown"].is-capsule-trigger.btn_active {
+    opacity: 0;
   }
 
   /* Optional leading icon inside a trigger (e.g. the "Add effect" action menu). */
@@ -118,65 +103,92 @@
     display: block;
   }
 
-  /* --- Panel (mirrors the native option list) ------------------------------ */
+  /* --- Outer Morph Shell (geometry driven by rAF spring in dropdown.js) ---- */
   .dropdown {
     --dd-radius: 18px;
     --dd-border: 1px;
     --dd-pad: 4px;
     --dd-gap: 2px;
+
     position: absolute;
     top: calc(100% + 6px);
     left: 0;
     width: 100%;
+    height: 0;
     z-index: var(--z-dropdown);
 
-    /* Glassmorphism surface adhering to Yumebako design system */
-    background-color: var(--bg-panel);
-    -webkit-backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
-    backdrop-filter: blur(24px) saturate(180%) brightness(1.05);
-    border: var(--dd-border) solid var(--glass-border);
-    border-radius: var(--dd-radius);
+    background-color: var(--button);
+    -webkit-backdrop-filter: blur(0px) saturate(100%) brightness(1);
+    backdrop-filter: blur(0px) saturate(100%) brightness(1);
+    border: var(--dd-border) solid var(--glass-border-sm);
+    border-radius: 20px;
+    box-shadow: none;
     pointer-events: none;
     box-sizing: border-box;
-
     overflow: hidden;
-    height: 0;
-
-    /* Panel đóng chỉ còn 2px viền (border-box không co dưới 2px), đủ để hở một
-       dải tối dưới trigger — nên ẩn hẳn khi không mở, chỉ hiện lại đúng lúc bắt
-       đầu quét. */
     visibility: hidden;
 
+    /* Surface-only transitions; NEVER transition top/height/border-radius here
+       because the JS spring updates them together every frame. */
     transition:
-      height 0.34s var(--expo_out),
-      visibility 0s 0s;
-    will-change: height;
+      box-shadow 0.24s ease,
+      background-color 0.24s ease,
+      backdrop-filter 0.24s ease,
+      -webkit-backdrop-filter 0.24s ease;
   }
 
-  /* Open State */
+  /* Measurement pass: read natural inner height & active item offset silently */
+  .dropdown.measuring {
+    visibility: hidden !important;
+    opacity: 0 !important;
+    height: auto !important;
+    pointer-events: none !important;
+    transition: none !important;
+  }
+
+  .dropdown.measuring .dropdown_inner {
+    position: static !important;
+    top: auto !important;
+    transition: none !important;
+  }
+
+  /* Open State — elevated glass capsule */
   .dropdown.opening {
     visibility: visible;
     pointer-events: auto;
+    background-color: var(--bg-panel);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    -webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
+    backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
+    transition:
+      box-shadow 0.36s var(--expo_out),
+      background-color 0.36s var(--expo_out),
+      backdrop-filter 0.36s var(--expo_out),
+      -webkit-backdrop-filter 0.36s var(--expo_out);
   }
 
-  /* Close State: vẫn hiện trong suốt cú quét đóng, ẩn ngay khi gỡ class. */
+  /* Close State — stays visible until the spring finishes settling at 0 */
   .dropdown.closing {
-    height: 0 !important;
     visibility: visible;
     pointer-events: none;
-    transition: height 0.26s var(--cubic_in);
   }
 
-  /* Upward panel */
+  /* Action menu flipped above the trigger */
   .dropdown.open_upwards {
     top: auto;
     bottom: calc(100% + 6px);
   }
 
-  /* Inner container pinned to the moving edge so content slides with the border */
+  /* Enable native scroll once a capped list finishes expanding */
+  .dropdown.is-scrollable {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* --- Inner Content Wrapper (constant natural layout, synced `top` offset) - */
   .dropdown_inner {
     position: absolute;
-    bottom: 0;
+    top: 0;
     left: 0;
     width: 100%;
     padding: var(--dd-pad);
@@ -186,32 +198,39 @@
     box-sizing: border-box;
   }
 
-  .dropdown.open_upwards .dropdown_inner {
+  /* Action menu inner anchors to the moving edge so items glide with the frame */
+  .dropdown.is-action-menu .dropdown_inner {
+    top: auto;
+    bottom: 0;
+  }
+
+  .dropdown.is-action-menu.open_upwards .dropdown_inner {
     bottom: auto;
     top: 0;
   }
 
-  /* --- Items (mirror `select option` rows) --------------------------------- */
-  /* An item may be a <div> (static markup) or a <button> (built in JS). Reset the
-   shared `button` chrome (see buttons.css) so both render as a flat list row
-   instead of a raised button. Scoped under `.dropdown` so the reset also
-   out-specifies `button:hover` for non-hover properties. */
+  /* While scrollable after expand, put inner in normal flow for native scrolling */
+  .dropdown.is-scrollable .dropdown_inner {
+    position: static;
+    top: auto;
+  }
+
+  /* --- Items (natural fixed geometry — zero layout thrash) ----------------- */
   .dropdown .dropdown_item {
     display: flex;
     align-items: center;
     flex-shrink: 0;
     justify-content: flex-start;
     text-align: left;
-    /* Reset the base button box so a <button> item matches a <div> item. */
     width: 100%;
     height: 38px;
     min-height: 38px;
     box-sizing: border-box;
     margin: 0;
+    padding: 0 14px;
     background-color: transparent;
     border: none;
-    border-color: transparent;
-    border-radius: calc(var(--dd-radius) - var(--dd-pad));
+    border-radius: 4px;
     box-shadow: none;
     font-size: inherit;
     font-family: inherit;
@@ -219,11 +238,32 @@
     font-weight: 400;
     color: var(--text-primary);
     gap: 0;
-    padding: 0 10px;
-    /* Items can be <div> rows too, so they need the pointer affordance here. */
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
+
+    opacity: 0;
     transition:
+      opacity 0.2s var(--expo_out),
       background-color 0.15s var(--ease_out),
+      color 0.15s var(--ease_out);
+  }
+
+  .dropdown.opening .dropdown_item {
+    opacity: 1;
+    transition:
+      opacity 0.32s var(--expo_out),
+      background-color 0.15s var(--ease_out),
+      color 0.15s var(--ease_out);
+  }
+
+  /* Capsule active item stays fully opaque so it seamlessly replaces the trigger */
+  .dropdown.is-capsule .dropdown_item[data-selected="true"] {
+    opacity: 1;
+    background-color: transparent;
+    transition:
+      background-color 0.24s var(--expo_out),
       color 0.15s var(--ease_out);
   }
 
@@ -231,38 +271,83 @@
     background-color: var(--glass-highlight);
   }
 
+  /* Outer edge items match the capsule container's concentric inner radius (18 - 4 - 1 = 13px) */
+  .dropdown .dropdown_inner > .dropdown_item:first-child {
+    border-radius: 13px 13px 4px 4px;
+  }
+
+  .dropdown .dropdown_inner > .dropdown_item:last-child {
+    border-radius: 4px 4px 13px 13px;
+  }
+
+  .dropdown .dropdown_inner > .dropdown_item:only-child {
+    border-radius: 13px;
+  }
+
   .dropdown .dropdown_item:active {
     background-color: var(--button-act);
   }
 
-  /* Only value rows reserve the checkmark gutter; action rows stay flush. */
+  /* Value rows reserve room for the trailing chevron/checkmark icon */
   .dropdown_item[data-value] {
-    padding-right: 32px;
+    padding-right: 34px;
     position: relative;
   }
 
-  /* Selected row: stronger than hover (--glass-highlight, 0.06) so the active
-   item stands out clearly. */
-  .dropdown_item[data-selected="true"],
-  .dropdown_item[data-selected="true"]:hover {
+  /* Selected row highlight when open */
+  .dropdown.opening .dropdown_item[data-selected="true"],
+  .dropdown.opening .dropdown_item[data-selected="true"]:hover {
     background-color: var(--input-bg-focus);
   }
 
-  /* Checkmark marks the selected row, pinned to the right edge. Masked SVG so it
-   inherits `currentColor` (same technique as the select's chevron). */
-  .dropdown_item[data-selected="true"]::before {
+  /* Dual trailing icon on selected row — aligned pixel-for-pixel with trigger `.sbsctsvg`
+     (outer border 1px + inner pad 4px + right 8px = 13px from outer edge, matching trigger's 1px + 12px = 13px):
+     ::after  = Phosphor caret-up-down (visible while closed / closing)
+     ::before = checkmark              (cross-fades in while open) */
+  .dropdown_item[data-selected="true"]::before,
+  .dropdown_item[data-selected="true"]::after {
     content: "";
     position: absolute;
-    right: 10px;
+    right: 8px;
     top: 50%;
-    width: 14px;
-    height: 14px;
-    transform: translateY(-50%);
+    width: 18px;
+    height: 18px;
     background-color: currentColor;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'%3E%3C/polyline%3E%3C/svg%3E")
+    pointer-events: none;
+    transition:
+      opacity 0.2s var(--expo_out),
+      transform 0.24s var(--expo_out);
+  }
+
+  /* Checkmark — hidden while closed, fades & scales in when open */
+  .dropdown_item[data-selected="true"]::before {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.72);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'%3E%3C/polyline%3E%3C/svg%3E")
+      center / 15px 15px no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'%3E%3C/polyline%3E%3C/svg%3E")
+      center / 15px 15px no-repeat;
+  }
+
+  /* Double chevron up-down — exact Material Symbols Rounded unfold_more (wght 500) */
+  .dropdown_item[data-selected="true"]::after {
+    opacity: 0.7;
+    transform: translateY(-50%) scale(1);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960' fill='black'%3E%3Cpath d='m480-213.5 111.85-111.85q10.43-10.19 24.87-10.19 14.43 0 24.63 10.3 10.19 10.29 10.19 24.81t-10.19 24.82L504.11-138.37q-5.52 5.46-11.62 7.95-6.09 2.49-12.65 2.49-6.56 0-12.5-2.49-5.95-2.49-11.45-7.95L318.65-275.61q-10.19-10.43-10.19-24.99 0-14.55 10.3-24.87 10.29-10.07 24.81-10.07t24.82 10.19L480-213.5Zm0-529.48L368.15-631.13q-10.43 10.2-24.87 10.2-14.43 0-24.63-10.3-10.19-10.3-10.19-24.82t10.19-24.82l137.24-137.48q5.52-5.24 11.61-7.83 6.1-2.6 12.65-2.6 6.56 0 12.52 2.6 5.96 2.59 11.44 7.83l137.24 137.48q10.19 10.43 10.19 24.99 0 14.55-10.3 24.87-10.29 10.08-24.87 9.96-14.57-.12-24.76-10.32L480-742.98Z'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'%3E%3C/polyline%3E%3C/svg%3E")
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 -960 960 960' fill='black'%3E%3Cpath d='m480-213.5 111.85-111.85q10.43-10.19 24.87-10.19 14.43 0 24.63 10.3 10.19 10.29 10.19 24.81t-10.19 24.82L504.11-138.37q-5.52 5.46-11.62 7.95-6.09 2.49-12.65 2.49-6.56 0-12.5-2.49-5.95-2.49-11.45-7.95L318.65-275.61q-10.19-10.43-10.19-24.99 0-14.55 10.3-24.87 10.29-10.07 24.81-10.07t24.82 10.19L480-213.5Zm0-529.48L368.15-631.13q-10.43 10.2-24.87 10.2-14.43 0-24.63-10.3-10.19-10.3-10.19-24.82t10.19-24.82l137.24-137.48q5.52-5.24 11.61-7.83 6.1-2.6 12.65-2.6 6.56 0 12.52 2.6 5.96 2.59 11.44 7.83l137.24 137.48q10.19 10.43 10.19 24.99 0 14.55-10.3 24.87-10.29 10.08-24.87 9.96-14.57-.12-24.76-10.32L480-742.98Z'/%3E%3C/svg%3E")
       center / contain no-repeat;
+  }
+
+  /* Cross-fade icons when expanded */
+  .dropdown.opening .dropdown_item[data-selected="true"]::before {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+
+  .dropdown.opening .dropdown_item[data-selected="true"]::after {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.72);
   }
 
   /* --- Optional group divider inside the panel ----------------------------- */
@@ -278,10 +363,16 @@
 
   @media (prefers-reduced-motion: reduce) {
     .dropdown,
-    .dropdown > * {
-      clip-path: none !important;
-      transform: none !important;
+    .dropdown .dropdown_item,
+    .dropdown .dropdown_item::before,
+    .dropdown .dropdown_item::after,
+    .btn[data-action="dropdown"] > .sbsctsvg svg {
       transition: none !important;
+    }
+
+    .dropdown .dropdown_item[data-selected="true"]::before,
+    .dropdown .dropdown_item[data-selected="true"]::after {
+      transform: translateY(-50%) !important;
     }
   }
 }

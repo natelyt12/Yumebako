@@ -23,6 +23,8 @@
     "vite": "^8.1.0"
   },
   "dependencies": {
+    "@material-symbols/svg-400": "^0.51.0",
+    "@material-symbols/svg-500": "^0.51.0",
     "@material/material-color-utilities": "0.3.0",
     "@phosphor-icons/core": "^2.1.1",
     "dayjs": "^1.11.21"

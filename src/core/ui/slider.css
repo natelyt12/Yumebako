@@ -110,8 +110,8 @@
   }
 
   .custom_slider_group .slider_reset_btn svg {
-    width: 14px;
-    height: 14px;
+    width: 18px;
+    height: 18px;
     opacity: 0.9;
     transition: opacity 0.2s ease;
   }
@@ -313,8 +313,8 @@
   }
 
   .custom_slider_group .slider_step_btn svg {
-    width: 12px;
-    height: 12px;
+    width: 16px;
+    height: 16px;
     opacity: 0.9;
     transition: opacity 0.2s ease;
   }

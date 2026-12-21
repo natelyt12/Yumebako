@@ -89,7 +89,7 @@ Use the shared UI components through `src/core/ui.js` and their implementations 
 
 - Prefer native text/number inputs and `<select class="native_select">` where suitable. The common field height, padding, color, and interaction surface are defined centrally in `src/styles/controls.css`.
 - Use the custom dropdown upgrade for a select that needs the shared animated menu. Let `initButtons` / `initCustomSelects` initialize it and keep the hidden native select synchronized; do not maintain a second independent selected value.
-- For a custom dropdown or action menu, follow the `.dropdown_wrapper` contract in `src/core/ui/dropdown.css`. Use `data-value` for selectable value rows; action rows intentionally omit it. Update values through `setDropdownValue` and handle `dropdownChange` / `dropdownAction` as appropriate.
+- For a custom dropdown or action menu, follow the `.dropdown_wrapper` contract in `src/core/ui/dropdown.css`. Use `data-value` for selectable value rows; action rows intentionally omit it. Value pickers expand as a unified capsule vertically from the selected row (`.dropdown.is-capsule`), cross-fading the trailing up-down chevrons to a checkmark when open; action menus (`.dropdown.is-action-menu`) open below/above the trigger. Update values through `setDropdownValue` and handle `dropdownChange` / `dropdownAction` as appropriate.
 - Do not add custom select arrows, selected checkmarks, or open-state markup by hand; the component owns these states.
 - Keep native input labels, placeholders, and disabled states meaningful. Do not rely on placeholder text as the only name or instruction for a field.
 
@@ -110,7 +110,7 @@ Use the shared UI components through `src/core/ui.js` and their implementations 
 
 ## 5. Icons, text, and localization
 
-- Use the icon registry in `src/core/icon.js` (Phosphor raw SVGs). In markup use `<i data-icon="iconName"></i>` and call `renderIcons(rootNode)` for dynamically injected markup; do not depend on emoji or unrelated icon sets for interface controls.
+- Use the icon registry in `src/core/icon.js` (Material Symbols Rounded raw SVGs via `@material-symbols/svg-500`). In markup use `<i data-icon="iconName"></i>` and call `renderIcons(rootNode)` for dynamically injected markup; do not depend on emoji or unrelated icon sets for interface controls.
 - Never hardcode user-facing text. Add keys to both `public/locales/en.json` and `public/locales/vi.json` and follow the locale-sync/sorting workflow in `.agents/rules/base_rules.md`.
 - In markup, use `data-i18n` for text, `data-i18n-placeholder` for placeholders, and `data-i18n-html` only for intentional translated HTML (with `data-i18n-link` when translated bracket text becomes a link).
 - In JavaScript, use `t(key, variables)` from `src/core/i18n.js`. Translate newly created or injected content with `translateDOM` or the relevant component initializer.

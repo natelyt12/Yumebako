@@ -13,6 +13,7 @@
    ============================================================================ */
 
   .field {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: flex-start;
@@ -160,9 +161,13 @@
   /* --- Toggle Field (Material 3 Expressive Toggle Switch) --- */
   .field[data-field="toggle"] > input[type="checkbox"] {
     position: absolute;
+    top: 0;
+    left: 0;
+    margin: 0;
     opacity: 0;
     width: 0;
     height: 0;
+    pointer-events: none;
   }
 
   :root {

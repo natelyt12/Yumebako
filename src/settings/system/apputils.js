@@ -22,6 +22,7 @@ export function initAppUtils() {
 
     initDebug();
     initBackup();
+    initStorageUsage();
     initToggleButtonOpacity();
 }
 
@@ -121,6 +122,43 @@ function initPresentationMode() {
 }
 
 
+
+function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+    const val = bytes / Math.pow(1024, i);
+    return `${val >= 100 || i === 0 ? Math.round(val) : val.toFixed(1)} ${units[i]}`;
+}
+
+function initStorageUsage() {
+    const valueEl = document.getElementById("storage_usage_value");
+    const btnEl = document.getElementById("storage_usage_btn");
+    if (!valueEl) return;
+
+    const refresh = async () => {
+        if (!navigator.storage?.estimate) {
+            valueEl.textContent = t("sp.storage.unavailable", "Không khả dụng");
+            return;
+        }
+        try {
+            const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+            const percent = quota > 0 ? ((usage / quota) * 100).toFixed(1) : "0";
+            valueEl.textContent = quota > 0
+                ? t("sp.storage.usage_format", {
+                    used: formatBytes(usage),
+                    quota: formatBytes(quota),
+                    percent,
+                })
+                : formatBytes(usage);
+        } catch {
+            valueEl.textContent = t("sp.storage.unavailable", "Không khả dụng");
+        }
+    };
+
+    refresh();
+    btnEl?.addEventListener("click", refresh);
+}
 
 function initDebug() {
     const resetSettingsBtn = document.getElementById("reset_settings_btn");

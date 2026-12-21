@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      '@material-symbols/svg-400':
+        specifier: ^0.51.0
+        version: 0.51.0
+      '@material-symbols/svg-500':
+        specifier: ^0.51.0
+        version: 0.51.0
       '@material/material-color-utilities':
         specifier: 0.3.0
         version: 0.3.0
@@ -94,6 +100,12 @@ packages:
 
   '@jridgewell/sourcemap-codec@1.5.5':
     resolution: {integrity: sha512-cYQ9310grqxueWbl+WuIUIaiUaDcj7WOq5fVhEljNVgRfOUhY9fy2zTvfoqWsnebh8Sl70VScFbICvJnLKB0Og==}
+
+  '@material-symbols/svg-400@0.51.0':
+    resolution: {integrity: sha512-PYDkdBO+hmIkI+2+AKXdQChuF7r+s6YvjfOJG9HaNE8K6e2t6lYb5xjTt+iu8LwJQsc0oOBwKj0n97wgge/Uxg==}
+
+  '@material-symbols/svg-500@0.51.0':
+    resolution: {integrity: sha512-a+WGgH1MEDu4g734c2yYy0rv7gZV9cyyfvSuLD3a0pCDe5GwuMM0jR1uqyu8ICw+6JypEVWekkZJtUwLm8KMDA==}
 
   '@material/material-color-utilities@0.3.0':
     resolution: {integrity: sha512-ztmtTd6xwnuh2/xu+Vb01btgV8SQWYCaK56CkRK8gEkWe5TuDyBcYJ0wgkMRn+2VcE9KUmhvkz+N9GHrqw/C0g==}
@@ -633,6 +645,10 @@ snapshots:
   '@exodus/bytes@1.16.0': {}
 
   '@jridgewell/sourcemap-codec@1.5.5': {}
+
+  '@material-symbols/svg-400@0.51.0': {}
+
+  '@material-symbols/svg-500@0.51.0': {}
 
   '@material/material-color-utilities@0.3.0': {}
 
