@@ -57,7 +57,7 @@ export class RemoteSource extends BaseSource {
   // Số lượng ảnh gốc tối đa giữ sẵn trong RAM cache để đổi/tải nhanh.
   static maxCachedBlobs = 6;
   // Số thẻ tối đa giữ trong cửa sổ lịch sử của nguồn ảnh online.
-  static maxCards = 30;
+  static maxCards = 50;
 
   constructor() {
     super();
@@ -180,14 +180,40 @@ export class RemoteSource extends BaseSource {
   }
 
   /**
+   * Run an async critical section under a cross-tab Web Lock keyed by this source
+   * so simultaneous tabs never race on IndexedDB queue read-modify-write.
+   *
+   * @template T
+   * @param {() => Promise<T>} fn
+   * @returns {Promise<T>}
+   * @protected
+   */
+  _withQueueLock(fn) {
+    const lockName = `yumebako:queue:${this.providerId}`;
+    if (typeof navigator !== "undefined" && navigator.locks?.request) {
+      return navigator.locks.request(lockName, fn);
+    }
+    return fn();
+  }
+
+  /**
    * Fetch the next item and run it through the Single-Phase Pipeline.
+   * Commits any deferred queue pop only after media download succeeds so
+   * transient network errors never discard queued wallpapers.
+   *
    * @returns {Promise<Object|null>}
    */
   async fetchNext() {
     const item = await this.fetchItem();
     if (!item) return null;
 
+    const commitPop = item._commitQueuePop;
+    delete item._commitQueuePop;
+
     await this.processSinglePhasePipeline(item);
+    if (typeof commitPop === "function") {
+      await commitPop();
+    }
     return item;
   }
 

@@ -15,7 +15,11 @@ const WALLHAVEN_STORAGE_KEY = "provider_state:wallhaven";
  *     nothing" (a feed with nothing left), and an empty batch cannot say which.
  * @returns {Promise<Array>} Raw Wallhaven wallpaper records.
  */
-export async function fetchWallhavenQueue({ strict = false, page = 1 } = {}) {
+export async function fetchWallhavenQueue({
+  strict = false,
+  page = 1,
+  seed = "",
+} = {}) {
   try {
     const s = getSettings().wallhavenConfig || {};
     // `categories` is stored as a binary string ("010") by the sidebar, but
@@ -46,6 +50,10 @@ export async function fetchWallhavenQueue({ strict = false, page = 1 } = {}) {
 
     if (sorting === "toplist") {
       params.append("topRange", topRange);
+    }
+
+    if (sorting === "random" && seed) {
+      params.append("seed", seed);
     }
 
     if (query) params.append("q", query);
@@ -84,5 +92,6 @@ export async function clearWallhavenQueue() {
   storeData.queue = [];
   storeData.page = 1;
   storeData.last_page = null;
+  storeData.seed = null;
   await saveToStore(WALLHAVEN_STORAGE_KEY, storeData);
 }

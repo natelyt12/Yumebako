@@ -39,7 +39,8 @@ function extensionFor(mime = "") {
  * @returns {Promise<{ ok: boolean, blob?: Blob, filename?: string, reason?: string }>}
  */
 async function download(card, { source } = {}) {
-  const blob = await source?.getBlob?.(card);
+  const blob =
+    (await source?.getDownloadBlob?.(card)) || (await source?.getBlob?.(card));
   if (!blob) {
     return { ok: false, reason: "no_blob" };
   }

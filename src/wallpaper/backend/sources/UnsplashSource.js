@@ -36,6 +36,41 @@ function formatLocation(loc) {
 }
 
 /**
+ * Compute a display width snapped to 240px increments (1920..3840) for
+ * Imgix CDN cache efficiency without downloading 10-15 MB raw Unsplash files.
+ * @returns {number}
+ */
+function calculateUnsplashDisplayWidth() {
+  const baseWidth =
+    (typeof window !== "undefined"
+      ? window.screen?.width || window.innerWidth
+      : 1920) || 1920;
+  const dpr = (typeof window !== "undefined" ? window.devicePixelRatio : 1) || 1;
+  const target = Math.min(Math.max(baseWidth * dpr, 1920), 3840);
+  return Math.ceil(target / 240) * 240;
+}
+
+/**
+ * Derive a screen-sized Unsplash Imgix URL for fast display/caching while
+ * keeping the original `urls.full` intact for user downloads.
+ * @param {string} rawUrl
+ * @returns {string}
+ */
+function buildUnsplashDisplayUrl(rawUrl) {
+  if (!rawUrl) return "";
+  try {
+    const url = new URL(rawUrl);
+    if (!url.hostname.endsWith("images.unsplash.com")) return rawUrl;
+    url.searchParams.set("w", String(calculateUnsplashDisplayWidth()));
+    url.searchParams.set("q", "85");
+    url.searchParams.set("fit", "max");
+    return url.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+/**
  * UnsplashSource.js
  * ---------------------------------------------------------------------------
  * Switcher source for Unsplash.
@@ -54,55 +89,111 @@ export class UnsplashSource extends RemoteSource {
   }
 
   /**
-   * Take the next photo off the persisted queue, refilling it if empty.
+   * Peek the next photo off the persisted queue, refilling it if empty.
+   * The head entry is only removed when `_commitQueuePop()` runs after the
+   * image pipeline succeeds, preventing queue loss on transient network errors.
    * @returns {Promise<Object|null>}
    */
   async fetchItem() {
-    const key = this.constructor.storageKey;
-    const storeData = (await getFromStore(key)) || { queue: [], applied: null };
-    const queue = Array.isArray(storeData.queue) ? storeData.queue : [];
+    return this._withQueueLock(async () => {
+      const key = this.constructor.storageKey;
+      const storeData = (await getFromStore(key)) || { queue: [], applied: null };
+      const queue = Array.isArray(storeData.queue) ? storeData.queue : [];
 
-    if (queue.length === 0) {
-      queue.push(...(await fetchUnsplashQueue()));
-      storeData.queue_total = queue.length;
-    }
+      if (queue.length === 0) {
+        queue.push(...(await fetchUnsplashQueue()));
+        storeData.queue = queue;
+        storeData.queue_total = queue.length;
+        await saveToStore(key, storeData);
+      }
 
-    const entry = queue.shift();
-    if (!entry?.urls?.regular && !entry?.urls?.full) return null;
+      const entry = queue[0];
+      if (!entry?.urls?.regular && !entry?.urls?.full) {
+        if (queue.length > 0) {
+          queue.shift();
+          storeData.queue = queue;
+          await saveToStore(key, storeData);
+        }
+        return null;
+      }
 
-    storeData.queue = queue;
-    await saveToStore(key, storeData);
+      const fullUrl = entry.urls.full || entry.urls.regular;
+      const displayUrl = buildUnsplashDisplayUrl(fullUrl);
 
-    return this.toCarouselItem(entry, {
-      id: String(entry.id),
-      url: entry.urls.full || entry.urls.regular,
-      sourceUrl: entry.links?.html || "https://unsplash.com",
-      title: entry.user?.name ? `Unsplash • ${entry.user.name}` : "Unsplash",
-      category: "Unsplash",
-      thumbnailUrl: entry.urls.thumb || entry.urls.regular,
-      trackUrl: entry.links?.download_location || "",
-      width: entry.width || 0,
-      height: entry.height || 0,
-      size: 0,
-      views: entry.views ?? entry.raw?.views ?? 0,
-      downloads: entry.downloads ?? entry.raw?.downloads ?? 0,
-      likes: entry.likes ?? entry.raw?.likes ?? 0,
-      exif: entry.exif || entry.raw?.exif || null,
-      user: entry.user
-        ? {
-            name: entry.user.name || "",
-            username: entry.user.username || "",
-            link: entry.user.link || entry.user.links?.html || "",
-          }
-        : null,
-      location: formatLocation(
-        entry.location ||
-          entry.raw?.location ||
-          entry.user?.location ||
-          entry.raw?.user?.location,
-      ),
-      raw: entry,
+      const item = this.toCarouselItem(entry, {
+        id: String(entry.id),
+        url: displayUrl,
+        downloadUrl: fullUrl,
+        sourceUrl: entry.links?.html || "https://unsplash.com",
+        title: entry.user?.name ? `Unsplash • ${entry.user.name}` : "Unsplash",
+        category: "Unsplash",
+        thumbnailUrl: entry.urls.thumb || entry.urls.regular,
+        trackUrl: entry.links?.download_location || "",
+        width: entry.width || 0,
+        height: entry.height || 0,
+        size: 0,
+        views: entry.views ?? entry.raw?.views ?? 0,
+        downloads: entry.downloads ?? entry.raw?.downloads ?? 0,
+        likes: entry.likes ?? entry.raw?.likes ?? 0,
+        exif: entry.exif || entry.raw?.exif || null,
+        user: entry.user
+          ? {
+              name: entry.user.name || "",
+              username: entry.user.username || "",
+              link: entry.user.link || entry.user.links?.html || "",
+            }
+          : null,
+        location: formatLocation(
+          entry.location ||
+            entry.raw?.location ||
+            entry.user?.location ||
+            entry.raw?.user?.location,
+        ),
+        raw: entry,
+      });
+      item._commitQueuePop = () => this._commitQueuePop(entry.id);
+      return item;
     });
+  }
+
+  /**
+   * Remove a consumed photo from the head of the persisted queue after
+   * its media pipeline completes.
+   * @param {string|number} entryId
+   * @returns {Promise<void>}
+   * @private
+   */
+  async _commitQueuePop(entryId) {
+    return this._withQueueLock(async () => {
+      const key = this.constructor.storageKey;
+      const storeData = await getFromStore(key);
+      if (!storeData || !Array.isArray(storeData.queue) || storeData.queue.length === 0) {
+        return;
+      }
+      const idx = storeData.queue.findIndex((q) => String(q?.id) === String(entryId));
+      if (idx === -1) return;
+      storeData.queue.splice(idx, 1);
+      await saveToStore(key, storeData);
+    });
+  }
+
+  /**
+   * Fetch the full-resolution `urls.full` Blob for explicit user downloads,
+   * falling back to the cached display Blob when offline or unreachable.
+   * @param {Object} item
+   * @returns {Promise<Blob|null>}
+   */
+  async getDownloadBlob(item) {
+    const fullUrl = item?.downloadUrl || item?.raw?.urls?.full || "";
+    if (fullUrl && fullUrl !== item?.url) {
+      try {
+        const res = await fetch(fullUrl, { mode: "cors" });
+        if (res.ok) return await res.blob();
+      } catch (err) {
+        console.warn("[UnsplashSource] Full-res download fallback to cached blob:", err);
+      }
+    }
+    return this.getBlob(item);
   }
 
   /**

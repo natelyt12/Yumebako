@@ -22,6 +22,20 @@ import {
  * A single API call returns a batch of wallpapers kept in `provider_state:wallhaven`;
  * the carousel materializes them one at a time on `fetchMore()`, refilling when empty.
  */
+/**
+ * Generate a 6-character alphanumeric seed for Wallhaven `sorting=random`
+ * pagination so subsequent pages do not repeat wallpapers from earlier pages.
+ * @returns {string}
+ */
+function generateWallhavenSeed() {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  let out = "";
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
 export class WallhavenSource extends RemoteSource {
   static id = "wallhaven";
   static label = "Wallhaven";
@@ -51,70 +65,106 @@ export class WallhavenSource extends RemoteSource {
   }
 
   /**
-   * Take the next wallpaper off the persisted queue, refilling it if empty.
+   * Peek the next wallpaper off the persisted queue, refilling it if empty.
+   * The head entry is only removed when `_commitQueuePop()` runs after the
+   * image pipeline succeeds, preventing queue loss on transient network errors.
    * @returns {Promise<Object|null>}
    */
   async fetchItem() {
-    const key = this.constructor.storageKey;
-    const storeData = (await getFromStore(key)) || { queue: [], applied: null };
-    const queue = Array.isArray(storeData.queue) ? storeData.queue : [];
-    storeData.queue = queue;
+    return this._withQueueLock(async () => {
+      const key = this.constructor.storageKey;
+      const storeData = (await getFromStore(key)) || { queue: [], applied: null };
+      const queue = Array.isArray(storeData.queue) ? storeData.queue : [];
+      storeData.queue = queue;
 
-    if (queue.length === 0) {
-      const page = Math.max(1, Number(storeData.page) || 1);
-      const lastPage = Number(storeData.last_page) || 0;
+      if (queue.length === 0) {
+        const sorting = getSettings()?.wallhavenConfig?.sorting || "random";
+        const page = Math.max(1, Number(storeData.page) || 1);
+        const lastPage = Number(storeData.last_page) || 0;
 
-      if (lastPage > 0 && page > lastPage) {
-        storeData.queue_total = 0;
+        if (lastPage > 0 && page > lastPage) {
+          storeData.queue_total = 0;
+          await saveToStore(key, storeData);
+          return null;
+        }
+
+        if (sorting === "random" && !storeData.seed) {
+          storeData.seed = generateWallhavenSeed();
+        }
+        const seed = sorting === "random" ? storeData.seed : "";
+
+        const batch = await fetchWallhavenQueue({ strict: true, page, seed });
+        const meta = batch?.meta || {};
+        const items = Array.isArray(batch) ? [...batch] : [];
+        const perPage = Number(meta.per_page) || items.length || 24;
+        const reportedLastPage = Number(meta.last_page) || 0;
+        const isLastPage = items.length === 0 || items.length < perPage;
+
+        storeData.page = page + 1;
+        storeData.last_page = reportedLastPage || (isLastPage ? page : 0);
+        storeData.queue_total = items.length;
+
+        if (items.length === 0) {
+          await saveToStore(key, storeData);
+          return null;
+        }
+
+        queue.push(...items);
+        storeData.queue_total = queue.length;
+        await saveToStore(key, storeData);
+      }
+
+      const entry = queue[0];
+      if (!entry?.path) {
+        queue.shift();
+        storeData.queue = queue;
         await saveToStore(key, storeData);
         return null;
       }
 
-      const batch = await fetchWallhavenQueue({ strict: true, page });
-      const meta = batch?.meta || {};
-      const items = Array.isArray(batch) ? [...batch] : [];
-      const perPage = Number(meta.per_page) || items.length || 24;
-      const reportedLastPage = Number(meta.last_page) || 0;
-      const isLastPage = items.length === 0 || items.length < perPage;
+      const appliedQuery =
+        entry.query !== undefined
+          ? entry.query
+          : (getSettings()?.wallhavenConfig?.query || "").trim();
 
-      storeData.page = page + 1;
-      storeData.last_page = reportedLastPage || (isLastPage ? page : 0);
-      storeData.queue_total = items.length;
+      const item = this.toCarouselItem(entry, {
+        id: String(entry.id),
+        url: entry.path,
+        sourceUrl: entry.short_url || entry.path,
+        title: `${entry.category || "wallhaven"} • ${entry.dimension_x}×${entry.dimension_y}`,
+        category: entry.category || "wallhaven",
+        thumbnailUrl: entry.thumbs?.large || entry.thumbs?.original || entry.path,
+        width: entry.dimension_x || 0,
+        height: entry.dimension_y || 0,
+        size: entry.file_size || 0,
+        views: entry.views,
+        favorites: entry.favorites,
+        query: appliedQuery,
+        raw: entry,
+      });
+      item._commitQueuePop = () => this._commitQueuePop(entry.id);
+      return item;
+    });
+  }
 
-      if (items.length === 0) {
-        await saveToStore(key, storeData);
-        return null;
+  /**
+   * Remove a consumed wallpaper from the head of the persisted queue after
+   * its media pipeline completes.
+   * @param {string|number} entryId
+   * @returns {Promise<void>}
+   * @private
+   */
+  async _commitQueuePop(entryId) {
+    return this._withQueueLock(async () => {
+      const key = this.constructor.storageKey;
+      const storeData = await getFromStore(key);
+      if (!storeData || !Array.isArray(storeData.queue) || storeData.queue.length === 0) {
+        return;
       }
-
-      queue.push(...items);
-      storeData.queue_total = queue.length;
-    }
-
-    const entry = queue.shift();
-    if (!entry?.path) return null;
-
-    storeData.queue = queue;
-    await saveToStore(key, storeData);
-
-    const appliedQuery =
-      entry.query !== undefined
-        ? entry.query
-        : (getSettings()?.wallhavenConfig?.query || "").trim();
-
-    return this.toCarouselItem(entry, {
-      id: String(entry.id),
-      url: entry.path,
-      sourceUrl: entry.short_url || entry.path,
-      title: `${entry.category || "wallhaven"} • ${entry.dimension_x}×${entry.dimension_y}`,
-      category: entry.category || "wallhaven",
-      thumbnailUrl: entry.thumbs?.large || entry.thumbs?.original || entry.path,
-      width: entry.dimension_x || 0,
-      height: entry.dimension_y || 0,
-      size: entry.file_size || 0,
-      views: entry.views,
-      favorites: entry.favorites,
-      query: appliedQuery,
-      raw: entry,
+      const idx = storeData.queue.findIndex((q) => String(q?.id) === String(entryId));
+      if (idx === -1) return;
+      storeData.queue.splice(idx, 1);
+      await saveToStore(key, storeData);
     });
   }
 

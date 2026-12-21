@@ -3,6 +3,7 @@ import { getSettings } from "/src/core/storageHandler.js";
 import { t } from "/src/core/i18n.js";
 
 const UNSPLASH_STORAGE_KEY = "provider_state:unsplash";
+const UNSPLASH_TRACKED_KEY = "provider_state:unsplash_tracked";
 
 /**
  * Cấu hình Cloudflare Worker cho Unsplash.
@@ -59,9 +60,16 @@ async function ensureTrackedLoaded() {
   if (!trackedLoadPromise) {
     trackedLoadPromise = (async () => {
       try {
-        const storeData = (await getFromStore(UNSPLASH_STORAGE_KEY)) || {};
-        if (Array.isArray(storeData.trackedIds)) {
-          storeData.trackedIds.forEach((id) => trackedIds.add(String(id)));
+        const stored = await getFromStore(UNSPLASH_TRACKED_KEY);
+        if (Array.isArray(stored)) {
+          stored.forEach((id) => trackedIds.add(String(id)));
+        } else {
+          // One-time migration from legacy `provider_state:unsplash.trackedIds`.
+          const legacyData = (await getFromStore(UNSPLASH_STORAGE_KEY)) || {};
+          if (Array.isArray(legacyData.trackedIds) && legacyData.trackedIds.length > 0) {
+            legacyData.trackedIds.forEach((id) => trackedIds.add(String(id)));
+            await saveToStore(UNSPLASH_TRACKED_KEY, [...trackedIds]);
+          }
         }
       } catch (err) {
         console.warn("[unsplashAPI] Failed to load tracked ids:", err);
@@ -82,9 +90,7 @@ function scheduleTrackedPersist() {
       while (trackedIds.size > TRACKED_LIMIT) {
         trackedIds.delete(trackedIds.values().next().value);
       }
-      const storeData = (await getFromStore(UNSPLASH_STORAGE_KEY)) || {};
-      storeData.trackedIds = [...trackedIds];
-      await saveToStore(UNSPLASH_STORAGE_KEY, storeData);
+      await saveToStore(UNSPLASH_TRACKED_KEY, [...trackedIds]);
     } catch (err) {
       console.warn("[unsplashAPI] Failed to persist tracked ids:", err);
     }

@@ -148,7 +148,7 @@ function normalizeWallpaperEffects(rawEffects) {
  * @property {CardItem[]}      items           - Shallow copy of the cards array.
  * @property {boolean}         canGrow         - Whether fetchMore() is available.
  * @property {boolean}         hasExtraSettings - Whether the source has its own settings panel.
- * @property {number}          maxCards        - Max cards capacity for this source (e.g. 30 or Infinity).
+ * @property {number}          maxCards        - Max cards capacity for this source (e.g. 50 or Infinity).
  */
 
 /**
