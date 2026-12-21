@@ -1,7 +1,13 @@
 import "./manage.css";
 import { t, translateDOM } from "/src/core/i18n.js";
 import { renderIcons } from "/src/core/icon.js";
-import { showConfirm, showNotification, initButtons } from "/src/core/ui.js";
+import {
+  showConfirm,
+  showNotification,
+  initButtons,
+  setDropdownValue,
+  closeAllDropdowns,
+} from "/src/core/ui.js";
 import { getSettings, subscribe } from "/src/core/storageHandler.js";
 import {
   escapeHtml,
@@ -12,6 +18,10 @@ import {
 } from "../../customize/state.js";
 import { EFFECT_SETTING_KEYS } from "../../customize/catalog.js";
 import { handleCardActionResult } from "../actionResultHandler.js";
+import {
+  normalizeCollectionOrdering,
+  getCollectionItemGroup,
+} from "/src/wallpaper/backend/sources/CollectionSource.js";
 
 /**
  * manageGrid.js
@@ -61,6 +71,9 @@ function buildCustomizationIconsHtml(
 
 export function createManageGrid({
   dataControl,
+  sidebar = null,
+  sources = [],
+  onSelectSource,
   onUpload,
   onFetch,
   onApplied,
@@ -68,23 +81,41 @@ export function createManageGrid({
 }) {
   const el = document.createElement("div");
   el.className = "manage_view";
+  const sourceOptionsHtml = sources
+    .map(
+      (source) =>
+        `<option value="${escapeHtml(source.id)}" data-i18n="wallpaper_switcher.source.${escapeHtml(source.id)}">${escapeHtml(t(`wallpaper_switcher.source.${source.id}`, source.name))}</option>`,
+    )
+    .join("");
   el.innerHTML = `
+        <aside class="manage_pane_sidebar" hidden>
+            <div class="manage_sidebar_body"></div>
+            <div class="manage_sidebar_footer" hidden></div>
+        </aside>
         <div class="manage_toolbar" hidden>
             <div class="manage_toolbar_group">
+                <div class="manage_source_picker"${sources.length <= 1 ? " hidden" : ""}>
+                    <select class="native_select manage_source_select" id="manage_source_select">${sourceOptionsHtml}</select>
+                </div>
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="upload">
                     <i data-icon="upload"></i><span data-i18n="sp.api.collection.upload_btn">Tải lên ảnh / video</span>
                 </button>
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="fetch" hidden>
                     <i data-icon="arrowClockwise"></i><span data-i18n="wallpaper_switcher.get_new_image">Lấy ảnh mới</span>
                 </button>
+                <div class="wallpaper_switcher_loader manage_toolbar_loader is-hidden" aria-hidden="true">
+                    <svg viewBox="25 25 50 50">
+                        <circle r="20" cy="50" cx="50"></circle>
+                    </svg>
+                </div>
+            </div>
+            <div class="manage_toolbar_group">
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="add-selected" hidden>
                     <i data-icon="star"></i><span data-i18n="sp.api.collection.add_selected">Thêm mục đã chọn vào bộ sưu tập</span>
                 </button>
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="delete-selected" data-variant="danger" hidden>
                     <i data-icon="bulkDelete"></i><span data-i18n="sp.api.collection.delete_selected">Xóa mục đã chọn</span>
                 </button>
-            </div>
-            <div class="manage_toolbar_group">
                 <button type="button" class="btn manage_toolbar_btn" data-manage-action="select">
                     <i data-icon="selectMode"></i><span data-i18n="sp.api.collection.select_mode">Chọn nhiều</span>
                 </button>
@@ -112,6 +143,10 @@ export function createManageGrid({
         </div>
     `;
 
+  const sidebarPaneEl = el.querySelector(".manage_pane_sidebar");
+  const sidebarBodyEl = el.querySelector(".manage_sidebar_body");
+  const sidebarFooterEl = el.querySelector(".manage_sidebar_footer");
+  const bodyEl = el.querySelector(".manage_body");
   const gridEl = el.querySelector(".manage_grid");
   const paneGridEl = el.querySelector(".manage_pane_grid");
   const sentinelEl = el.querySelector(".manage_scroll_sentinel");
@@ -126,15 +161,56 @@ export function createManageGrid({
   const btnSettings = previewToolbarEl.querySelector(
     '[data-manage-action="settings"]',
   );
+  const sourcePickerEl = toolbarEl.querySelector(".manage_source_picker");
+  const sourceSelectEl = toolbarEl.querySelector(".manage_source_select");
   const btnUpload = toolbarEl.querySelector('[data-manage-action="upload"]');
   const btnFetch = toolbarEl.querySelector('[data-manage-action="fetch"]');
+  const loaderEl = toolbarEl.querySelector(".manage_toolbar_loader");
   const btnAddSelected = toolbarEl.querySelector(
     '[data-manage-action="add-selected"]',
   );
   const btnDeleteSelected = toolbarEl.querySelector(
     '[data-manage-action="delete-selected"]',
   );
+  if (sourceSelectEl && dataControl.activeSourceId) {
+    sourceSelectEl.value = dataControl.activeSourceId;
+  }
   initButtons(toolbarEl);
+  let sourceSwapToken = 0;
+  let sourceSwapRaf = null;
+  let isSourceSwapping = false;
+  if (sourceSelectEl && sources.length > 1) {
+    sourceSelectEl.addEventListener("change", async () => {
+      const nextSourceId = sourceSelectEl.value;
+      if (!nextSourceId || nextSourceId === dataControl.activeSourceId) return;
+
+      const token = ++sourceSwapToken;
+      if (sourceSwapRaf) {
+        cancelAnimationFrame(sourceSwapRaf);
+        sourceSwapRaf = null;
+      }
+      isSourceSwapping = true;
+      bodyEl.classList.add("is-source-swapping");
+      sidebarPaneEl?.classList.add("is-source-swapping");
+      syncFetchState();
+
+      try {
+        await onSelectSource?.(nextSourceId);
+      } finally {
+        if (token === sourceSwapToken) {
+          sourceSwapRaf = requestAnimationFrame(() => {
+            sourceSwapRaf = null;
+            if (token === sourceSwapToken) {
+              isSourceSwapping = false;
+              bodyEl.classList.remove("is-source-swapping");
+              sidebarPaneEl?.classList.remove("is-source-swapping");
+              syncFetchState();
+            }
+          });
+        }
+      }
+    });
+  }
 
   /** id → `CardItem` for the cards currently drawn. */
   const cardsById = new Map();
@@ -164,8 +240,7 @@ export function createManageGrid({
     const w = window.innerWidth;
     if (w <= 760) return 1;
     if (w <= 1000) return 2;
-    if (w <= 1280) return 3;
-    return 4;
+    return 3;
   }
 
   function computeInitialBatchSize() {
@@ -189,7 +264,7 @@ export function createManageGrid({
         : Math.max(320, vh - 190);
 
     const colWidth = (availWidth - gap * (cols - 1)) / cols;
-    const cardHeight = colWidth * (9 / 16) + 34;
+    const cardHeight = colWidth * (10 / 16);
     const rows = Math.max(
       1,
       Math.floor((availHeight + gap) / (cardHeight + gap)) + BUFFER_ROWS,
@@ -198,8 +273,26 @@ export function createManageGrid({
   }
 
   let currentDisplayItems = [];
+  let renderedCardCount = 0;
+  let lastRenderedGroupId = null;
+  let currentGroupCounts = new Map();
   let renderedLimit = computeInitialBatchSize();
+  let lastRenderedSourceId = dataControl.activeSourceId;
   let resizeTimer = null;
+
+  function getActiveGroupBy() {
+    if (dataControl.activeSourceId !== "collection") return "none";
+    return normalizeCollectionOrdering(getSettings().collectionConfig || {})
+      .groupBy;
+  }
+
+  function buildGroupHeader(group, count) {
+    const header = document.createElement("div");
+    header.className = "manage_group_header";
+    header.dataset.groupId = group.id;
+    header.innerHTML = `<span class="manage_group_label">${escapeHtml(group.label)}</span><span class="manage_group_count">${count}</span>`;
+    return header;
+  }
 
   btnSelect.addEventListener("click", () => enterSelectMode());
   btnCancelSelect.addEventListener("click", () => exitSelectMode());
@@ -211,11 +304,11 @@ export function createManageGrid({
 
   function syncSentinel() {
     sentinelEl.hidden =
-      gridEl.hidden || gridEl.children.length >= currentDisplayItems.length;
+      gridEl.hidden || renderedCardCount >= currentDisplayItems.length;
   }
 
   function appendNextBatch() {
-    const currentCount = gridEl.children.length;
+    const currentCount = renderedCardCount;
     if (currentCount >= currentDisplayItems.length) {
       syncSentinel();
       return;
@@ -228,12 +321,23 @@ export function createManageGrid({
     renderedLimit = Math.max(renderedLimit, nextLimit);
 
     const activeId = dataControl.activeCard?.id ?? null;
+    const groupBy = getActiveGroupBy();
     const slice = currentDisplayItems.slice(currentCount, nextLimit);
     const frag = document.createDocumentFragment();
     slice.forEach((card) => {
+      if (groupBy !== "none") {
+        const group = getCollectionItemGroup(card, groupBy);
+        if (group && group.id !== lastRenderedGroupId) {
+          lastRenderedGroupId = group.id;
+          frag.appendChild(
+            buildGroupHeader(group, currentGroupCounts.get(group.id) || 0),
+          );
+        }
+      }
       frag.appendChild(upsertCard(card, activeId));
     });
     gridEl.appendChild(frag);
+    renderedCardCount += slice.length;
     if (isSelectMode) refreshMultiSelectionUI();
     syncSentinel();
   }
@@ -260,7 +364,7 @@ export function createManageGrid({
             const minBatch = computeInitialBatchSize();
             if (
               renderedLimit < minBatch &&
-              gridEl.children.length < currentDisplayItems.length
+              renderedCardCount < currentDisplayItems.length
             ) {
               renderedLimit = minBatch;
               appendNextBatch();
@@ -270,13 +374,16 @@ export function createManageGrid({
       : null;
   resizeObserver?.observe(paneGridEl);
 
-  /** Disable the "get new image" verb while the store is fetching.
-   *  The switcher's carousel button does the same; here the grid owns its own
-   *  toolbar, so it listens to the store state directly. */
+  /** Disable the "get new image" verb and show the toolbar spinner while fetching. */
   const syncFetchState = () => {
     const status = dataControl.status;
     const busy = Boolean(dataControl.isBusy || (status && status !== "idle"));
     if (btnFetch.disabled !== busy) btnFetch.disabled = busy;
+    if (loaderEl) {
+      const showLoader = !isSelectMode && (busy || isSourceSwapping);
+      loaderEl.classList.toggle("is-hidden", !showLoader);
+      loaderEl.setAttribute("aria-hidden", String(!showLoader));
+    }
   };
   dataControl.on("state:change", syncFetchState);
   syncFetchState();
@@ -298,10 +405,6 @@ export function createManageGrid({
     if (dataControl.activeSourceId !== "collection") {
       return [...items].reverse();
     }
-    const cfg = getSettings().collectionConfig || {};
-    if (cfg.sortMode === "date") {
-      return [...items].reverse();
-    }
     return [...items];
   }
 
@@ -311,10 +414,10 @@ export function createManageGrid({
       Array.isArray(dataControl.items) ? dataControl.items : [],
     );
     const visibleCount = Math.min(display.length, renderedLimit);
-    const nodes = gridEl.children;
-    if (nodes.length !== visibleCount) return false;
+    const cardNodes = gridEl.querySelectorAll(".bg_coll_card");
+    if (cardNodes.length !== visibleCount) return false;
     for (let i = 0; i < visibleCount; i++) {
-      if (nodes[i]?.dataset?.id !== String(display[i].id)) return false;
+      if (cardNodes[i]?.dataset?.id !== String(display[i].id)) return false;
     }
     return true;
   }
@@ -399,6 +502,15 @@ export function createManageGrid({
   }
 
   function render() {
+    const currentSourceId = dataControl.activeSourceId;
+    if (currentSourceId !== lastRenderedSourceId) {
+      lastRenderedSourceId = currentSourceId;
+      renderedLimit = computeInitialBatchSize();
+      paintedMarkIds = null;
+      gridHasPainted = false;
+      paneGridEl.scrollTop = 0;
+    }
+
     const items = Array.isArray(dataControl.items)
       ? [...dataControl.items]
       : [];
@@ -456,6 +568,9 @@ export function createManageGrid({
       syncEmptyCopy();
       emptyEl.hidden = false;
       gridEl.hidden = true;
+      renderedCardCount = 0;
+      lastRenderedGroupId = null;
+      currentGroupCounts = new Map();
       syncSentinel();
       cardElsById.clear();
       gridEl.replaceChildren();
@@ -467,6 +582,20 @@ export function createManageGrid({
     emptyEl.hidden = true;
     gridEl.hidden = false;
 
+    const groupBy = getActiveGroupBy();
+    currentGroupCounts = new Map();
+    if (groupBy !== "none") {
+      for (const card of displayItems) {
+        const group = getCollectionItemGroup(card, groupBy);
+        if (group) {
+          currentGroupCounts.set(
+            group.id,
+            (currentGroupCounts.get(group.id) || 0) + 1,
+          );
+        }
+      }
+    }
+
     const visibleIds = new Set(visibleItems.map((card) => String(card.id)));
     // Drop DOM references for cards that are not currently mounted.
     for (const id of cardElsById.keys()) {
@@ -476,12 +605,29 @@ export function createManageGrid({
     const cardElements = visibleItems.map((card) =>
       upsertCard(card, activeId),
     );
+    const desiredNodes = [];
+    let currentGroupId = null;
+    visibleItems.forEach((card, i) => {
+      if (groupBy !== "none") {
+        const group = getCollectionItemGroup(card, groupBy);
+        if (group && group.id !== currentGroupId) {
+          currentGroupId = group.id;
+          desiredNodes.push(
+            buildGroupHeader(group, currentGroupCounts.get(group.id) || 0),
+          );
+        }
+      }
+      desiredNodes.push(cardElements[i]);
+    });
+    renderedCardCount = cardElements.length;
+    lastRenderedGroupId = currentGroupId;
+
     const currentChildren = gridEl.children;
     const sameOrder =
-      currentChildren.length === cardElements.length &&
-      cardElements.every((cardEl, i) => currentChildren[i] === cardEl);
+      currentChildren.length === desiredNodes.length &&
+      desiredNodes.every((node, i) => currentChildren[i] === node);
     if (!sameOrder) {
-      gridEl.replaceChildren(...cardElements);
+      gridEl.replaceChildren(...desiredNodes);
     }
 
     if (useMotion) animateCards(cardElements, previousRects);
@@ -494,18 +640,22 @@ export function createManageGrid({
   /** Empty state wording follows the active source, like the carousel does. */
   function syncEmptyCopy() {
     const isCollection = dataControl.activeSourceId === "collection";
+    const canGrow = Boolean(dataControl.activeSource?.canGrow);
     emptyEl.querySelector("p").textContent = t(
       "wallpaper_switcher.empty_title",
       "Chưa có hình nền nào",
     );
-    emptyEl.querySelector("span").textContent = t(
-      isCollection
-        ? "wallpaper_switcher.empty_hint_collection"
-        : "wallpaper_switcher.empty_hint_remote",
-      isCollection
-        ? 'Bấm nút "Tải lên ảnh / video" bên trên để thêm hình nền từ thiết bị của bạn'
-        : 'Bấm nút "Lấy ảnh mới" bên dưới để bắt đầu quay hình nền',
-    );
+    emptyEl.querySelector("span").textContent = isCollection
+      ? t(
+          "wallpaper_switcher.empty_hint_collection",
+          'Bấm nút "Tải lên ảnh / video" bên trên để thêm hình nền từ thiết bị của bạn',
+        )
+      : canGrow
+        ? t(
+            "wallpaper_switcher.empty_hint_remote",
+            'Bấm nút "Lấy ảnh mới" bên dưới để bắt đầu quay hình nền',
+          )
+        : "";
   }
 
   /* ── Card ──────────────────────────────────────────────────────────────── */
@@ -625,26 +775,26 @@ export function createManageGrid({
     const isVideo = isVideoCard(card);
     const meta = dataControl.activeSource?.getMetaData?.(card) || {};
     const size = meta.size || "";
-    // Video has no resolution: the word "Video" takes its place.
     const badge = isVideo ? "" : meta.badge || "";
-    const mainLabel = isVideo
-      ? t("sp.api.collection.typeVideo", "Video")
-      : meta.resolution || "";
-    const isVideoLabel = isVideo ? " is-video" : "";
-
     const inCollection = inCollectionIds.has(String(card.id));
-    const left = [
-      isActive
-        ? `<i data-icon="particleCheck" class="bg_coll_info_check"></i>`
-        : "",
-      inCollection
-        ? `<span class="bg_coll_info_star"><i data-icon="starFill"></i></span>`
-        : "",
-      badge ? `<span class="meta_badge">${escapeHtml(badge)}</span>` : "",
-      mainLabel
-        ? `<span class="bg_coll_info_res${isVideoLabel}">${escapeHtml(mainLabel)}</span>`
-        : "",
-    ].join("");
+
+    const tierPill = isVideo
+      ? `<span class="bg_coll_pill bg_coll_pill_video"><i data-icon="videoBadge"></i><span>${escapeHtml(t("sp.api.collection.typeVideo", "Video"))}</span></span>`
+      : badge
+        ? `<span class="bg_coll_pill meta_badge" data-tier="${escapeHtml(badge)}">${escapeHtml(badge)}</span>`
+        : "";
+
+    const topHtml = tierPill
+      ? `<div class="bg_coll_overlay_top">${tierPill}</div>`
+      : "";
+
+    const starHtml = inCollection
+      ? `<span class="bg_coll_info_star"><i data-icon="starFill"></i></span>`
+      : "";
+
+    // Keep the check slot mounted so toggling `.bg_coll_card_active` animates
+    // the check popping in while sliding the star smoothly to the right.
+    const leftHtml = `<span class="bg_coll_info_left"><span class="bg_coll_active_slot" aria-hidden="true"><span class="bg_coll_active_check"><i data-icon="particleCheck"></i></span></span>${starHtml}</span>`;
 
     const customs = getCardCustomizations(card, isActive);
     const customsHtml = buildCustomizationIconsHtml(customs, {
@@ -652,7 +802,9 @@ export function createManageGrid({
       itemClass: "bg_coll_info_custom_icon",
     });
 
-    return `<span class="bg_coll_info_meta">${left}</span><span class="bg_coll_info_right">${customsHtml}<span class="bg_coll_info_size">${escapeHtml(size)}</span></span>`;
+    const rightHtml = `<span class="bg_coll_info_right">${customsHtml}${size ? `<span class="bg_coll_info_size">${escapeHtml(size)}</span>` : ""}</span>`;
+
+    return `${topHtml}<div class="bg_coll_overlay_bottom">${leftHtml}${rightHtml}</div>`;
   }
 
   function buildThumb(card) {
@@ -740,23 +892,88 @@ export function createManageGrid({
 
   /* ── Select-many mode ─────────────────────────────────────────────────── */
 
+  const dockedMedia =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(min-width: 1361px)")
+      : null;
+
+  let dockedSourceId = null;
+  function syncDockedSidebar({ force = false } = {}) {
+    if (!sidebar || !sidebarPaneEl) return;
+    const sourceId = dataControl.activeSourceId;
+    const isWide = dockedMedia ? dockedMedia.matches : true;
+
+    if (!isWide) {
+      el.classList.toggle("has-docked-sidebar", Boolean(sidebar.viewFactories?.has(sourceId)));
+      return;
+    }
+
+    if (sidebar.isOpen) {
+      sidebar.close();
+    }
+
+    const alreadyMounted =
+      !force &&
+      dockedSourceId === sourceId &&
+      !sidebarPaneEl.hidden &&
+      sidebarBodyEl.childElementCount > 0;
+    if (alreadyMounted) return;
+
+    const mounted = sidebar.mountDocked(sourceId, {
+      bodyEl: sidebarBodyEl,
+      footerEl: sidebarFooterEl,
+    });
+    sidebarPaneEl.hidden = !mounted;
+    el.classList.toggle("has-docked-sidebar", mounted);
+    dockedSourceId = mounted ? sourceId : null;
+  }
+
+  const onDockedMediaChange = () => {
+    if (dockedMedia?.matches) {
+      syncDockedSidebar({ force: true });
+    }
+  };
+  dockedMedia?.addEventListener("change", onDockedMediaChange);
+
   /** Keep the toolbar in step with the source, the mode and the selection. */
   function syncToolbar() {
+    syncDockedSidebar();
     const source = dataControl.activeSource;
     const isCollection = dataControl.activeSourceId === "collection";
+    const canGrow = Boolean(source?.canGrow);
     const hasSettings = isCollection || Boolean(source?.hasProviderSettings);
+    const canDelete =
+      isCollection ||
+      (Array.isArray(source?.actions) &&
+        source.actions.some(
+          (action) =>
+            action.id === "removeFromCarousel" || action.id === "delete",
+        ));
+    const canSelect = canDelete;
+
+    if (isSelectMode && !canSelect) {
+      isSelectMode = false;
+      selectedIds.clear();
+    }
 
     // Every managed source gets the toolbar; only the verbs differ.
     toolbarEl.hidden = false;
     el.classList.toggle("is-select-mode", isSelectMode);
 
-    btnSelect.hidden = isSelectMode;
+    btnSelect.hidden = isSelectMode || !canSelect;
     btnCancelSelect.hidden = !isSelectMode;
+    if (sourcePickerEl) {
+      sourcePickerEl.hidden = isSelectMode || sources.length <= 1;
+    }
+    if (sourceSelectEl && dataControl.activeSourceId) {
+      setDropdownValue(sourceSelectEl, dataControl.activeSourceId);
+    }
     btnSettings.hidden = isSelectMode || !hasSettings;
     previewToolbarEl.hidden = isSelectMode || !hasSettings;
     btnUpload.hidden = isSelectMode || !isCollection;
-    btnFetch.hidden = isSelectMode || isCollection;
+    btnFetch.hidden = isSelectMode || isCollection || !canGrow;
     btnDeleteSelected.hidden = !isSelectMode;
+    syncFetchState();
 
     // Bulk "add to collection" only makes sense for sources that can store
     // items (history / infinite sources), never for the collection itself.
@@ -1459,6 +1676,15 @@ export function createManageGrid({
     destroy() {
       // Unsubscribe only: the DOM must survive the panel's slide-out animation.
       // `performCloseSubmenu` clears `.submenu_body` once the motion is over.
+      closeAllDropdowns();
+      dockedMedia?.removeEventListener("change", onDockedMediaChange);
+      sidebar?.unmountDocked?.();
+      dockedSourceId = null;
+      sourceSwapToken++;
+      if (sourceSwapRaf) {
+        cancelAnimationFrame(sourceSwapRaf);
+        sourceSwapRaf = null;
+      }
       clearTimeout(resizeTimer);
       resizeTimer = null;
       scrollObserver?.disconnect();

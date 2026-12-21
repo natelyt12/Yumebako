@@ -1,7 +1,7 @@
 @layer features {
   /* ── Manage View (Wallpaper Switcher → "Quản lý hình nền") ───────────────
      70/30 split: the card grid on the left, a per-card detail menu on the
-     right (detail pane is implemented next). Cards keep four per row. */
+     right (detail pane is implemented next). Cards keep three per row. */
 
   .manage_view {
     /* Mirrors the body split so the toolbar can sit inside the grid column and
@@ -16,6 +16,54 @@
     min-height: 0;
   }
 
+  /* Wide desktop: dock Source Settings into the left column and push the grid
+     + detail workspace to the right. */
+  .manage_view.has-docked-sidebar {
+    grid-template-columns: 320px minmax(0, 7fr) minmax(0, 3fr);
+  }
+
+  .manage_pane_sidebar {
+    grid-column: 1;
+    grid-row: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    border-right: 1px solid var(--glass-border-sm);
+    padding-right: 24px;
+    color: var(--text-primary);
+    opacity: 1;
+    transition: opacity 0.24s var(--expo_out);
+  }
+
+  .manage_pane_sidebar.is-source-swapping {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s var(--smooth);
+  }
+
+  .manage_pane_sidebar[hidden] {
+    display: none;
+  }
+
+  .manage_sidebar_body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 4px;
+  }
+
+  .manage_sidebar_footer {
+    flex-shrink: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--glass-border-sm);
+  }
+
+  .manage_sidebar_footer[hidden] {
+    display: none;
+  }
+
   /* Toolbar lives outside the scrolling panes, so it always stays on top. */
   .manage_body {
     grid-column: 1 / -1;
@@ -24,6 +72,18 @@
     display: grid;
     grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
     gap: 24px;
+    opacity: 1;
+    transition: opacity 0.24s var(--expo_out);
+  }
+
+  .manage_view.has-docked-sidebar .manage_body {
+    grid-column: 2 / -1;
+  }
+
+  .manage_body.is-source-swapping {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s var(--smooth);
   }
 
   /* Select-many mode hides the preview content but keeps the 30% column, so
@@ -36,9 +96,54 @@
     overflow-y: auto;
   }
 
+  /* Use native scrollbar-color only in browsers without ::-webkit-scrollbar
+     so Chromium does not override the custom translucent thumb on hover. */
+  @supports not selector(::-webkit-scrollbar) {
+    .manage_pane {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+    }
+  }
+
+  .manage_pane::-webkit-scrollbar {
+    display: block;
+    width: 6px;
+  }
+
+  .manage_pane::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  .manage_pane::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .manage_pane::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 3px;
+  }
+
+  .manage_pane::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-hov);
+  }
+
   .manage_pane_grid {
-    margin: 0 -12px -12px;
-    padding: 2px 12px 12px;
+    margin: -6px -16px -16px;
+    padding: 12px 16px 24px;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 18px,
+      #000 calc(100% - 24px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 18px,
+      #000 calc(100% - 24px),
+      transparent 100%
+    );
   }
 
   .manage_scroll_sentinel {
@@ -56,7 +161,8 @@
     flex-direction: column;
     gap: 16px;
     border-left: 1px solid var(--glass-border-sm);
-    padding-left: 24px;
+    margin: -6px -14px -14px 0;
+    padding: 6px 14px 14px 24px;
   }
 
   .manage_toolbar {
@@ -70,6 +176,10 @@
     min-width: 0;
   }
 
+  .manage_view.has-docked-sidebar .manage_toolbar {
+    grid-column: 2;
+  }
+
   .manage_preview_toolbar {
     grid-column: 2;
     grid-row: 1;
@@ -80,18 +190,10 @@
     min-width: 0;
   }
 
-  .manage_preview_toolbar[hidden] {
+  /* When the left Source Settings column is docked, hide the duplicate
+     "Source settings" drawer trigger button above the detail pane. */
+  .manage_view.has-docked-sidebar .manage_preview_toolbar {
     display: none;
-  }
-
-  .manage_preview_toolbar {
-    grid-column: 2;
-    grid-row: 1;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding-left: 24px;
-    min-width: 0;
   }
 
   .manage_preview_toolbar[hidden] {
@@ -116,13 +218,21 @@
     margin-left: auto;
   }
 
+  .manage_source_picker {
+    flex-shrink: 0;
+  }
+
+  .manage_source_picker[hidden] {
+    display: none;
+  }
+
+  .manage_source_picker .dropdown_wrapper {
+    width: auto;
+    min-width: 172px;
+  }
+
   .manage_toolbar_btn {
     width: auto;
-    height: 34px;
-    gap: 8px;
-    border-radius: 17px;
-    padding: 0 16px;
-    font-size: 12px;
     white-space: nowrap;
   }
 
@@ -131,18 +241,52 @@
     display: none;
   }
 
-  /* Normalize icon size for toolbar actions */
-  .manage_toolbar_btn > svg {
-    width: 16px;
-    height: 16px;
+  .manage_toolbar_loader {
     flex-shrink: 0;
+    margin-left: 4px;
   }
 
   .manage_grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
     align-items: start;
+  }
+
+  .manage_group_header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 0 2px;
+    color: var(--text-secondary);
+    user-select: none;
+  }
+
+  .manage_group_header:not(:first-child) {
+    margin-top: 10px;
+  }
+
+  .manage_group_header::after {
+    content: "";
+    height: 1px;
+    flex: 1;
+    background: linear-gradient(to right, var(--divider), transparent);
+    opacity: 0.45;
+  }
+
+  .manage_group_label {
+    font-size: 0.9em;
+    font-weight: 500;
+    color: var(--text-primary);
+    letter-spacing: 0.01em;
+  }
+
+  .manage_group_count {
+    font-size: 0.8em;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
   }
 
   /* `hidden` must win over the display values below (the UA rule loses to any
@@ -152,9 +296,26 @@
     display: none;
   }
 
-  @media (max-width: 1280px) {
-    .manage_grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Below 1360px, collapse the docked sidebar and restore the drawer button. */
+  @media (max-width: 1360px) {
+    .manage_view.has-docked-sidebar {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+    }
+
+    .manage_pane_sidebar {
+      display: none;
+    }
+
+    .manage_view.has-docked-sidebar .manage_toolbar {
+      grid-column: 1;
+    }
+
+    .manage_view.has-docked-sidebar .manage_body {
+      grid-column: 1 / -1;
+    }
+
+    .manage_view.has-docked-sidebar .manage_preview_toolbar:not([hidden]) {
+      display: flex;
     }
   }
 
@@ -198,25 +359,49 @@
 
   .bg_coll_card {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    border-radius: 10px;
+    aspect-ratio: 16 / 10;
+    border-radius: 12px;
     overflow: hidden;
     background: var(--bg-surface);
-    border: 1px solid var(--glass-border-sm);
+    /* Keep ring thickness fixed at 2px so selection only fades opacity in/out. */
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0),
+      0 2px 8px rgba(0, 0, 0, 0.2);
     cursor: pointer;
     contain: layout style;
     content-visibility: auto;
-    contain-intrinsic-size: auto 230px;
+    contain-intrinsic-size: auto 170px;
     transition:
-      border-color 0.25s var(--expo_out),
-      box-shadow 0.25s var(--expo_out),
+      box-shadow 0.22s var(--smooth),
       opacity 0.2s var(--expo_out),
-      transform 0.2s var(--expo_out);
+      transform 0.25s var(--expo_out);
+  }
+
+  /* Crisp inner glass frame drawn over the full-bleed artwork so rounded
+     corners never suffer from subpixel background bleed. */
+  .bg_coll_card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+    z-index: 3;
+    transition: box-shadow 0.22s var(--smooth);
   }
 
   .bg_coll_card:hover {
-    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0),
+      0 4px 12px rgba(0, 0, 0, 0.28);
+  }
+
+  .bg_coll_card:hover::after {
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.2);
   }
 
   .bg_coll_card.is-removing {
@@ -225,12 +410,31 @@
     pointer-events: none;
   }
 
-  .bg_coll_card_active,
-  .bg_coll_card.is-multi-selected {
-    border-color: rgba(255, 255, 255, 0.5);
+  /* Applied desktop wallpaper: subtle luminous inner rim; primary signal is
+     the white check icon popping in at the bottom-left. */
+  .bg_coll_card_active::after {
     box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.2),
-      0 2px 8px rgba(0, 0, 0, 0.25);
+      inset 0 0 0 1.5px rgba(255, 255, 255, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  /* Inspected in the right detail pane or selected in select-many mode. */
+  .bg_coll_card.is-selected,
+  .bg_coll_card.is-multi-selected {
+    box-shadow:
+      0 0 0 2px rgba(255, 255, 255, 0.88),
+      0 4px 12px rgba(0, 0, 0, 0.3);
+  }
+
+  .bg_coll_card.is-selected::after,
+  .bg_coll_card.is-multi-selected::after {
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+      inset 0 1px 0 rgba(255, 255, 255, 0);
+  }
+
+  .bg_coll_card.is-multi-selected .bg_coll_info {
+    opacity: 0.35;
   }
 
   /* Select-many counter: a big bold number (~70% of the card height) drawn
@@ -239,7 +443,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: rgba(0, 0, 0, 0.48);
     z-index: 4;
     pointer-events: none;
     animation: manageSelectDim 0.3s var(--expo_out) both;
@@ -286,10 +490,9 @@
   .bg_coll_thumb_wrapper {
     position: relative;
     width: 100%;
-    aspect-ratio: 3 / 2;
+    height: 100%;
     overflow: hidden;
-    background: rgba(0, 0, 0, 0.2);
-    flex-shrink: 0;
+    background: rgba(0, 0, 0, 0.22);
   }
 
   .bg_coll_thumb {
@@ -298,11 +501,11 @@
     object-fit: cover;
     display: block;
     /* Zoom nhẹ ảnh nền mượt mà với expo out khi hover */
-    transition: transform 0.4s var(--expo_out);
+    transition: transform 0.45s var(--expo_out);
   }
 
   .bg_coll_card:not(.is-multi-selected):hover .bg_coll_thumb {
-    transform: scale(1.04);
+    transform: scale(1.035);
   }
 
   .bg_coll_no_thumb {
@@ -317,50 +520,181 @@
     height: 28px;
   }
 
-  /* ── Caption (fixed layout) ───────────────────────────────────────────── */
+  /* ── Full-bleed card overlay (top corner pills + bottom scrim) ────────── */
 
   .bg_coll_info {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    pointer-events: none;
+    transition: opacity 0.22s var(--expo_out);
+  }
+
+  .bg_coll_overlay_top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 8px 9px 0;
+  }
+
+  /* Smoked-glass micro-pill for resolution/video tier: legible on both dark
+     and pure-white artwork without per-card backdrop-filter overhead. */
+  .bg_coll_pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: rgba(10, 10, 14, 0.62);
+    border: none;
+    box-shadow: none;
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+
+  .bg_coll_pill > i[data-icon] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+  }
+
+  .bg_coll_pill svg {
+    width: 13px;
+    height: 13px;
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .bg_coll_info .meta_badge[data-tier="8K"] {
+    background: rgba(16, 16, 22, 0.72);
+  }
+
+  .bg_coll_pill_video {
+    padding: 0 8px 0 6px;
+    letter-spacing: 0.02em;
+  }
+
+  /* Bottom gradient scrim: soft contrast floor without slicing the artwork. */
+  .bg_coll_overlay_bottom {
+    margin-top: auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: 32px;
-    box-sizing: border-box;
-    padding: 0 12px;
+    padding: 24px 10px 8px;
+    background: linear-gradient(
+      to top,
+      rgba(6, 6, 10, 0.78) 0%,
+      rgba(6, 6, 10, 0.38) 54%,
+      transparent 100%
+    );
     font-size: 0.85em;
-    background: rgba(0, 0, 0, 0.3);
-    color: var(--text-secondary);
-    overflow: hidden;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    color: rgba(255, 255, 255, 0.82);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.65);
     white-space: nowrap;
+    transition:
+      color 0.2s var(--expo_out),
+      opacity 0.2s var(--expo_out);
   }
 
-  .bg_coll_info_meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    overflow: hidden;
+  .bg_coll_card:not(.bg_coll_card_active)
+    .bg_coll_overlay_bottom:not(
+      :has(.bg_coll_info_star, .bg_coll_info_customs, .bg_coll_info_size)
+    ) {
+    opacity: 0;
   }
 
-  .bg_coll_info_check {
-    flex-shrink: 0;
-    width: 13px;
-    height: 13px;
+  .bg_coll_card:hover .bg_coll_overlay_bottom,
+  .bg_coll_card.is-selected .bg_coll_overlay_bottom {
     color: var(--text-primary);
   }
 
-  /* Marker for a history card that already exists in the collection.
-     Wrapped in a span because `renderIcons` swaps the inner <i> for an <svg>. */
+  /* Bottom-left status cluster: bare star at rest; when the card becomes
+     active, the check slot expands smoothly (sliding the star right) and the
+     white check icon pops in with no background or shadow. */
+  .bg_coll_info_left {
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .bg_coll_active_slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 0;
+    margin-right: 0;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition:
+      width 0.3s var(--expo_out),
+      margin-right 0.3s var(--expo_out);
+  }
+
+  .bg_coll_card_active .bg_coll_active_slot {
+    width: 16px;
+  }
+
+  .bg_coll_card_active .bg_coll_active_slot:has(+ .bg_coll_info_star) {
+    margin-right: 6px;
+  }
+
+  .bg_coll_active_check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    box-shadow: none;
+    opacity: 0;
+    transform: scale(0.35);
+    transition:
+      opacity 0.22s var(--expo_out),
+      transform 0.34s var(--spring);
+  }
+
+  .bg_coll_card_active .bg_coll_active_check {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .bg_coll_active_check > i[data-icon],
+  .bg_coll_info_star > i[data-icon] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+  }
+
+  .bg_coll_active_check svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+
+  /* Bare star marker for cards saved in the personal collection. */
   .bg_coll_info_star {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     flex-shrink: 0;
     color: var(--text-primary);
   }
 
   .bg_coll_info_star svg {
-    width: 13px;
-    height: 13px;
+    width: 15px;
+    height: 15px;
     display: block;
   }
 
@@ -386,30 +720,18 @@
     }
   }
 
-  .bg_coll_info_res {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    color: var(--text-secondary);
-  }
-
-  .bg_coll_info_res.is-video {
-    color: var(--text-primary);
-    font-weight: 500;
-  }
-
   .bg_coll_info_right {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     flex-shrink: 0;
   }
 
   .bg_coll_info_customs {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    color: var(--text-secondary);
+    gap: 4px;
+    color: rgba(255, 255, 255, 0.88);
     line-height: 1;
   }
 
@@ -422,33 +744,44 @@
   }
 
   .bg_coll_info_custom_icon svg {
-    width: 13px;
-    height: 13px;
+    width: 15px;
+    height: 15px;
     display: block;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6));
   }
 
   .bg_coll_info_size {
     flex-shrink: 0;
-    color: var(--text-secondary);
   }
 
-  .bg_coll_info .meta_badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 1px 5px;
-    font-size: 9.5px;
-    font-weight: 500;
-    border-radius: 4px;
-    background: rgba(255, 255, 255, 0.12);
-    color: var(--text-primary);
-    letter-spacing: 0.3px;
+  .bg_coll_info_customs + .bg_coll_info_size {
+    padding-left: 7px;
+    border-left: 1px solid rgba(255, 255, 255, 0.24);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .manage_pane_sidebar,
+    .manage_body,
+    .bg_coll_card,
+    .bg_coll_card::after,
+    .bg_coll_thumb,
+    .bg_coll_info,
+    .bg_coll_overlay_bottom,
+    .bg_coll_active_slot,
+    .bg_coll_active_check {
+      transition: none;
+    }
+
+    .bg_coll_card:not(.is-multi-selected):hover .bg_coll_thumb {
+      transform: none;
+    }
   }
 
   /* ── Detail pane ──────────────────────────────────────────────────────── */
 
   .manage_detail_hint {
     margin: 0;
-    font-size: 0.82em;
+    font-size: 0.9em;
     color: var(--text-muted);
   }
 
@@ -457,11 +790,22 @@
     width: fit-content;
     max-width: 100%;
     margin-inline: auto;
-    border-radius: 0;
+    border-radius: 12px;
     overflow: hidden;
     background: rgba(0, 0, 0, 0.25);
-    border: 2px solid rgba(255, 255, 255, 0.45);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
     flex-shrink: 0;
+  }
+
+  .manage_detail_figure::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+      inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    pointer-events: none;
   }
 
   .manage_detail_figure img {
@@ -495,22 +839,22 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 12px;
-    font-size: 13.5px;
+    font-size: 0.95em;
     line-height: 1.5;
-    padding: 3px 0;
+    padding: 4px 0;
   }
 
   .manage_detail_list .meta_detail_row:not(:last-child) {
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-    padding-bottom: 6px;
+    padding-bottom: 8px;
   }
 
   .manage_detail_list .meta_label {
     color: var(--text-secondary);
     font-weight: 400;
-    font-size: 13px;
+    font-size: 0.92em;
     flex-shrink: 0;
-    min-width: 85px;
+    min-width: 96px;
     text-align: left;
   }
 
@@ -552,7 +896,7 @@
 
   .manage_detail_list .meta_detail_row.is-stacked .meta_value {
     text-align: left;
-    font-size: 12.5px;
+    font-size: 0.9em;
     opacity: 0.88;
     line-height: 1.45;
   }
@@ -568,8 +912,8 @@
   }
 
   .manage_detail_list .meta_stat_item svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     opacity: 0.85;
     vertical-align: middle;
   }
@@ -577,8 +921,8 @@
   .manage_detail_list .meta_badge {
     display: inline-flex;
     align-items: center;
-    padding: 1px 5px;
-    font-size: 9.5px;
+    padding: 2px 6px;
+    font-size: 11px;
     font-weight: 500;
     border-radius: 4px;
     background: rgba(255, 255, 255, 0.12);
@@ -604,8 +948,8 @@
   }
 
   .manage_detail_list .manage_detail_custom_icon svg {
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     display: block;
   }
 
@@ -617,18 +961,14 @@
   .manage_detail_actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 10px;
     margin-top: auto;
   }
 
   .manage_detail_action {
     min-width: 0;
     width: 100%;
-    height: 34px;
-    gap: 8px;
-    border-radius: 17px;
-    font-size: 12px;
-    padding: 0 12px;
+    padding: 0 16px;
     justify-content: center;
   }
 
@@ -636,12 +976,6 @@
      full bottom row instead of leaving a hole. */
   .manage_detail_action.is-wide {
     grid-column: 1 / -1;
-  }
-
-  .manage_detail_action > svg {
-    width: 16px;
-    height: 16px;
-    flex-shrink: 0;
   }
 
   .manage_detail_action > span {
@@ -671,6 +1005,6 @@
   }
 
   .manage_grid_empty span {
-    font-size: 0.85em;
+    font-size: 0.92em;
   }
 }

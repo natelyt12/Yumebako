@@ -126,13 +126,10 @@
     transition: background-color 0.2s var(--ease_out);
   }
 
-  /* Nothing to read out: the "+" is the only control left, so it keeps its
-     label open instead of hiding it behind a tooltip, and rests with no fill —
-     with no chips beside it, a lit pill would be the only thing in the bar.
-     Hovering then lights it back up with the exact fill it has when chips are
-     present. A disabled button never opens by itself. */
+  /* Nothing to read out: the leading control keeps its label open inline
+     instead of hiding it behind a tooltip (including when disabled). */
   .wallpaper_switcher_top_center:has(.wallpaper_top_effect_list:empty)
-    .wallpaper_top_effect_add:not(.is-disabled) {
+    .wallpaper_top_effect_add {
     grid-template-columns: 28px minmax(0, 1fr);
     background: transparent;
   }
@@ -145,7 +142,7 @@
   }
 
   .wallpaper_switcher_top_center:has(.wallpaper_top_effect_list:empty)
-    .wallpaper_top_effect_add:not(.is-disabled)
+    .wallpaper_top_effect_add
     .wallpaper_top_effect_text {
     opacity: 1;
   }

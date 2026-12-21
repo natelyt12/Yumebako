@@ -199,6 +199,13 @@
     flex-shrink: 0;
   }
 
+  /* Match the Manage View content width and horizontal inset so the title,
+     close button, and bottom divider align cleanly with the three columns. */
+  .wallpaper_manage_submenu_header {
+    max-width: 1920px;
+    padding: 10px max(24px, 2.5vw);
+  }
+
   /* The Customize panel uses a page-like width, so its header follows it to
      keep the title/close button aligned with the content. */
   .wallpaper_customize_submenu_header {
@@ -265,9 +272,9 @@
     min-height: 0;
     overflow-y: auto;
     width: 100%;
-    max-width: 1800px;
+    max-width: 1920px;
     margin: 0 auto;
-    padding: 24px max(24px, 3.5vw);
+    padding: 20px max(24px, 2.5vw) 24px;
     box-sizing: border-box;
   }
 }

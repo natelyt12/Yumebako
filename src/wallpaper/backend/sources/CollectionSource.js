@@ -1,6 +1,6 @@
 import { BaseSource } from "./BaseSource.js";
 import { SOURCE_ACTIONS } from "./sourceActions.js";
-import { sortCardsByCustomizations } from "../effects/effectStates.js";
+import { countCardCustomizations } from "../effects/effectStates.js";
 import {
   addBatchToCollection,
   getCollection,
@@ -36,8 +36,43 @@ const VIDEO_HARD_LIMIT = 500 * 1024 * 1024;
 // Ngưỡng cảnh báo khi tải lên video dung lượng lớn (100 MB).
 const VIDEO_WARN_LIMIT = 100 * 1024 * 1024;
 
+/** Grouping modes offered by the Collection source settings. */
+const GROUP_MODES = new Set(["none", "video", "source"]);
 /** Ordering modes offered by the Collection source settings. */
-const SORT_MODES = new Set(["effects", "video", "date", "source"]);
+const SORT_MODES = new Set(["date", "effects", "dimension"]);
+
+/**
+ * Normalize persisted `collectionConfig` ordering fields, transparently
+ * migrating legacy `sortMode: "video" | "source"` and `sortOldestFirst`.
+ *
+ * @param {Object} [cfg]
+ * @returns {{ groupBy: "none"|"video"|"source", sortMode: "date"|"effects"|"dimension", sortDescending: boolean }}
+ */
+export function normalizeCollectionOrdering(cfg = {}) {
+  let groupBy = GROUP_MODES.has(cfg.groupBy) ? cfg.groupBy : null;
+  let sortMode = SORT_MODES.has(cfg.sortMode) ? cfg.sortMode : null;
+
+  if (!groupBy) {
+    if (cfg.sortMode === "video" || cfg.sortMode === "source") {
+      groupBy = cfg.sortMode;
+    } else {
+      groupBy = "none";
+    }
+  }
+
+  if (!sortMode) {
+    sortMode = "date";
+  }
+
+  const sortDescending =
+    typeof cfg.sortDescending === "boolean"
+      ? cfg.sortDescending
+      : cfg.sortOldestFirst === true
+        ? false
+        : true;
+
+  return { groupBy, sortMode, sortDescending };
+}
 
 /**
  * True when the collection entry holds a video.
@@ -46,6 +81,18 @@ const SORT_MODES = new Set(["effects", "video", "date", "source"]);
  */
 function isVideoItem(item) {
   return item?.mediaType === "video" || Boolean(item?.type?.includes("video"));
+}
+
+/**
+ * Total pixel area for dimension sorting; videos / unknown sizes sort as 0.
+ * @param {Object} item
+ * @returns {number}
+ */
+function itemPixelArea(item) {
+  const w = Number(item?.width || item?.metadata?.width || 0);
+  const h = Number(item?.height || item?.metadata?.height || 0);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return 0;
+  return w * h;
 }
 
 /**
@@ -70,11 +117,11 @@ function itemAddedAt(item) {
 }
 
 /**
- * Group id used by `sortMode: "source"`; local uploads belong to `collection`.
+ * Group id used by `groupBy: "source"`; local uploads belong to `collection`.
  * @param {Object} item
  * @returns {string}
  */
-function itemGroupId(item) {
+export function itemGroupId(item) {
   const provider = String(
     item?.metadata?.provider || item?.raw?.metadata?.provider || "",
   ).toLowerCase();
@@ -82,6 +129,37 @@ function itemGroupId(item) {
     return "collection";
   }
   return provider;
+}
+
+/**
+ * Resolve the group key and localized label for a collection card when
+ * `groupBy` is `"video"` or `"source"`.
+ *
+ * @param {Object} item
+ * @param {"none"|"video"|"source"} groupBy
+ * @returns {{ id: string, label: string }|null}
+ */
+export function getCollectionItemGroup(item, groupBy) {
+  if (groupBy === "video") {
+    const isVideo = isVideoItem(item);
+    return isVideo
+      ? {
+          id: "video",
+          label: t("sp.api.collection.group_videos", "Videos"),
+        }
+      : {
+          id: "image",
+          label: t("sp.api.collection.group_images", "Images"),
+        };
+  }
+  if (groupBy === "source") {
+    const id = itemGroupId(item);
+    return {
+      id,
+      label: t(`wallpaper_switcher.source.${id}`, id),
+    };
+  }
+  return null;
 }
 
 /**
@@ -243,8 +321,9 @@ export class CollectionSource extends BaseSource {
   }
 
   /**
-   * Sort collection cards according to `collectionConfig.sortMode`
-   * (`effects`, `video`, `date`, or `source`).
+   * Group and sort collection cards according to `collectionConfig`
+   * (`groupBy`: `none` | `video` | `source`, `sortMode`: `date` | `effects` | `dimension`,
+   * and `sortDescending`).
    *
    * @param {Array<Object>} items
    * @returns {Array<Object>}
@@ -253,19 +332,49 @@ export class CollectionSource extends BaseSource {
     if (!Array.isArray(items)) return [];
 
     const cfg = getSettings().collectionConfig || {};
-    const mode = SORT_MODES.has(cfg.sortMode) ? cfg.sortMode : "date";
+    const { groupBy, sortMode, sortDescending } =
+      normalizeCollectionOrdering(cfg);
+    const dir = sortDescending ? -1 : 1;
 
-    if (mode === "date") {
-      const oldestFirst = cfg.sortOldestFirst === true;
-      // Carousel convention: oldest on the left, newest on the right by default.
-      return [...items].sort((a, b) =>
-        oldestFirst
-          ? itemAddedAt(b) - itemAddedAt(a)
-          : itemAddedAt(a) - itemAddedAt(b),
-      );
+    const sortBucket = (list) => {
+      if (list.length <= 1) return [...list];
+
+      if (sortMode === "effects") {
+        const countMap = new Map();
+        for (const item of list) {
+          countMap.set(item, countCardCustomizations(item, false));
+        }
+        return [...list].sort((a, b) => {
+          const diff = (countMap.get(a) || 0) - (countMap.get(b) || 0);
+          if (diff !== 0) return diff * dir;
+          return (itemAddedAt(a) - itemAddedAt(b)) * dir;
+        });
+      }
+
+      if (sortMode === "dimension") {
+        return [...list].sort((a, b) => {
+          const areaDiff = itemPixelArea(a) - itemPixelArea(b);
+          if (areaDiff !== 0) return areaDiff * dir;
+          const widthDiff = (Number(a?.width) || 0) - (Number(b?.width) || 0);
+          if (widthDiff !== 0) return widthDiff * dir;
+          return (itemAddedAt(a) - itemAddedAt(b)) * dir;
+        });
+      }
+
+      // Default: `date`
+      return [...list].sort((a, b) => (itemAddedAt(a) - itemAddedAt(b)) * dir);
+    };
+
+    if (groupBy === "video") {
+      const videos = [];
+      const images = [];
+      for (const item of items) {
+        (isVideoItem(item) ? videos : images).push(item);
+      }
+      return [...sortBucket(videos), ...sortBucket(images)];
     }
 
-    if (mode === "source") {
+    if (groupBy === "source") {
       const order =
         Array.isArray(cfg.sourceOrder) && cfg.sourceOrder.length > 0
           ? cfg.sourceOrder
@@ -283,32 +392,16 @@ export class CollectionSource extends BaseSource {
       for (const group of order) {
         const bucket = buckets.get(group);
         if (!bucket) continue;
-        // Inside a group the default effect ordering still applies.
-        ordered.push(...sortCardsByCustomizations(bucket));
+        ordered.push(...sortBucket(bucket));
         buckets.delete(group);
       }
 
-      // Providers outside the configured order keep their effect order last.
       const rest = [];
       buckets.forEach((bucket) => rest.push(...bucket));
-      return [...ordered, ...sortCardsByCustomizations(rest)];
+      return [...ordered, ...sortBucket(rest)];
     }
 
-    const videos = [];
-    const images = [];
-    for (const item of items) {
-      (isVideoItem(item) ? videos : images).push(item);
-    }
-
-    if (mode === "video") {
-      return [
-        ...sortCardsByCustomizations(videos),
-        ...sortCardsByCustomizations(images),
-      ];
-    }
-
-    // `effects`: most customized first; stable sort keeps videos-then-images base order.
-    return sortCardsByCustomizations([...videos, ...images]);
+    return sortBucket(items);
   }
 
   /**

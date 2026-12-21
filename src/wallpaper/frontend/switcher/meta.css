@@ -62,7 +62,7 @@
     gap: 6px;
   }
 
-  /* Khung Morph nổi (Container biến hình) */
+  /* Khung Morph nổi (Dual-Physics: position expo_out, size spring trong SwitcherBar.js) */
   .wallpaper_switcher_meta_card {
     position: absolute;
     top: 0;
@@ -77,28 +77,35 @@
     box-sizing: border-box;
     overflow: hidden;
     box-shadow: none;
-    -webkit-backdrop-filter: blur(0px) saturate(100%) brightness(1);
-    backdrop-filter: blur(0px) saturate(100%) brightness(1);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    /* Surface-only transitions; NEVER transition left/top/width/height here
+       because the 2-stage expo_out rAF loop drives them together every frame. */
     transition:
-      width 0.5s var(--expo_out),
-      height 0.5s var(--expo_out),
-      background-color 0.5s var(--expo_out),
-      border-color 0.5s var(--expo_out),
-      box-shadow 0.5s var(--expo_out),
-      backdrop-filter 0.5s var(--expo_out),
-      -webkit-backdrop-filter 0.5s var(--expo_out);
+      background-color 0.38s var(--expo_out),
+      border-color 0.38s var(--expo_out),
+      box-shadow 0.38s var(--expo_out),
+      backdrop-filter 0.38s var(--expo_out),
+      -webkit-backdrop-filter 0.38s var(--expo_out);
   }
 
-  /* Header chứa thông tin tóm tắt (cố định căn trái, fade out êm ái khi hover, không bay ra giữa) */
+  .wallpaper_switcher_meta_wrapper.is-morphing .wallpaper_switcher_meta_card {
+    will-change: left, top, width, height, transform;
+    -webkit-backdrop-filter: blur(var(--meta-backdrop-blur, 0px))
+      saturate(var(--meta-backdrop-sat, 100%))
+      brightness(var(--meta-backdrop-bri, 1));
+    backdrop-filter: blur(var(--meta-backdrop-blur, 0px))
+      saturate(var(--meta-backdrop-sat, 100%))
+      brightness(var(--meta-backdrop-bri, 1));
+  }
+
+  /* Header chứa thông tin tóm tắt: căn giữa trong pill thu gọn, fade nhanh khi mở */
   .wallpaper_switcher_meta_header {
     position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: calc(var(--meta-chip-h) - 2px);
+    inset: 0;
     display: flex;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
     padding: 0 12px;
     font-size: 11px;
     font-weight: var(--meta-summary-fw);
@@ -107,7 +114,8 @@
     user-select: none;
     border-radius: var(--meta-radius-inner);
     opacity: 1;
-    transition: opacity 0.5s var(--expo_out);
+    filter: blur(var(--meta-content-blur, 0px));
+    transition: opacity 0.28s var(--expo_out);
   }
 
   .wallpaper_switcher_meta_header .meta_summary_content {
@@ -138,11 +146,12 @@
     user-select: none;
   }
 
-  /* Phần thân chi tiết: Neo theo góc đối diện (left: 0, bottom: 0) */
+  /* Phần thân chi tiết: neo chính giữa để nở đều từ tâm khi pill bung spring */
   .wallpaper_switcher_meta_body {
     position: absolute;
-    bottom: 0;
-    left: 0;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
     /* Always laid out at the width the panel will have once expanded (never
        narrower than the floor), so the measured `--meta-expanded-h` matches the
        final layout even while the chip is still hugging a short summary. */
@@ -152,35 +161,33 @@
     opacity: 0;
     pointer-events: none;
     border-radius: var(--meta-radius-inner);
-    transition: opacity 0.5s var(--expo_out);
+    filter: blur(var(--meta-content-blur, 0px));
+    transition: opacity 0.28s var(--expo_out);
   }
 
-  /* ── Trạng thái Morph mở rộng khi Hover ──────── */
+  /* ── Trạng thái Morph mở rộng (JS thêm `.is-expanded`) ──────── */
 
-  .wallpaper_switcher_meta_wrapper:hover .wallpaper_switcher_meta_card {
-    /* Width itself carries the floor (instead of a min-width clamp): on
-       collapse there is no instant clamp that would snap the card to the
-       minimum before it grows back to hug a longer summary. */
-    width: max(var(--meta-expanded-w), 100%);
-    height: var(--meta-expanded-h, auto);
-    border-radius: var(--meta-radius);
+  .wallpaper_switcher_meta_wrapper.is-expanded {
+    z-index: 50;
+  }
+
+  .wallpaper_switcher_meta_wrapper.is-expanded .wallpaper_switcher_meta_card {
     background-color: var(--bg-panel, rgba(14, 14, 22, 0.8));
     -webkit-backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
     backdrop-filter: blur(28px) saturate(180%) brightness(1.06);
-    border-color: rgba(255, 255, 255, 0.06);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
   }
 
-  /* Khi hover: nội dung tóm tắt ẩn đi tại chỗ, không bay/nhảy vị trí */
-  .wallpaper_switcher_meta_wrapper:hover .wallpaper_switcher_meta_header {
+  .wallpaper_switcher_meta_wrapper.is-expanded .wallpaper_switcher_meta_header {
     opacity: 0;
     pointer-events: none;
   }
 
-  .wallpaper_switcher_meta_wrapper:hover
+  .wallpaper_switcher_meta_wrapper.is-expanded
     .wallpaper_switcher_meta_body:not(:empty) {
     opacity: 1;
     pointer-events: auto;
+    transition: opacity 0.36s var(--expo_out) 0.05s;
   }
 
   .wallpaper_switcher_meta_body .meta_details_list {

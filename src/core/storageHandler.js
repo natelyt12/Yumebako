@@ -146,7 +146,7 @@ import { initDate, initClock } from "/src/core/time.js";
  * @property {string}            language           - Locale id (e.g. "en", "vi").
  * @property {{query:string, categories:Object, resolution:string, sorting:string, topRange:string}} wallhavenConfig - Wallhaven search parameters.
  * @property {BingConfig}        bingConfig         - Bing wallpaper provider parameters.
- * @property {{videoSound:boolean, videoVolume:number, sortMode:"effects"|"video"|"date"|"source", sortOldestFirst:boolean, sourceOrder:string[], rotationInterval:"never"|"new_tab"|"10m"|"30m"|"1h"|"3h"|"1d", rotationRandom:boolean, rotationLastAt:number}} collectionConfig - Collection wallpaper settings (video audio, volume, ordering, rotation).
+ * @property {{videoSound:boolean, videoVolume:number, groupBy:"none"|"video"|"source", sortMode:"date"|"effects"|"dimension", sortDescending:boolean, sourceOrder:string[], rotationInterval:"never"|"new_tab"|"10m"|"30m"|"1h"|"3h"|"1d", rotationRandom:boolean, rotationLastAt:number}} collectionConfig - Collection wallpaper settings (video audio, volume, grouping, ordering, rotation).
  * @property {UnsplashConfig}    unsplashConfig     - Unsplash provider parameters.
  * @property {boolean}           debugMode          - Show the Developer / Debug settings tab.
  * @property {boolean}           debugI18n          - Highlight missing i18n keys.
@@ -300,11 +300,13 @@ const defaultSettings = {
   collectionConfig: {
     videoSound: false,
     videoVolume: 1,
-    /** @type {"effects"|"video"|"date"|"source"} */
+    /** @type {"none"|"video"|"source"} */
+    groupBy: "none",
+    /** @type {"date"|"effects"|"dimension"} */
     sortMode: "date",
-    /** Only used by `sortMode: "date"`: true keeps the oldest first. */
-    sortOldestFirst: false,
-    /** Group priority used by `sortMode: "source"`. */
+    /** Shared sort direction: true = descending (newest / most effects / largest). */
+    sortDescending: true,
+    /** Group priority used by `groupBy: "source"`. */
     sourceOrder: [...DEFAULT_COLLECTION_SOURCE_ORDER],
     /** @type {"never"|"new_tab"|"10m"|"30m"|"1h"|"3h"|"1d"} */
     rotationInterval: "never",

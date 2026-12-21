@@ -13,11 +13,8 @@ import {
   saveSettings,
   subscribe,
 } from "/src/core/storageHandler.js";
-import {
-  escapeHtml,
-  formatMetaSummaryHtml,
-  formatMetaDetailRows,
-} from "../metaFormatter.js";
+import { escapeHtml } from "../metaFormatter.js";
+import { MetaChip } from "./MetaChip.js";
 import { SwitcherSidebar } from "../sidebar/SwitcherSidebar.js";
 import { createManageGrid } from "../manage/manageGrid.js";
 import { handleCardActionResult } from "../actionResultHandler.js";
@@ -40,6 +37,7 @@ const MANAGE_SOURCES = new Set([
   "picre",
   "wallhaven",
   "unsplash",
+  "bing",
 ]);
 
 /**
@@ -132,11 +130,14 @@ export class SwitcherBar {
     this._customizeDotsScheduled = false;
     /** Coalesce the effect-key subscriptions into one top-bar refresh per tick. */
     this._topEffectsScheduled = false;
-    /** Coalesce expanded meta measurements to one rAF. */
-    this._metaHeightRafId = null;
-    /** Card awaiting deferred `metaBodyEl` detail rendering until settle or hover. */
-    this._deferredMetaCard = null;
-    this._metaDetailsDirty = false;
+    this.metaChip = new MetaChip({
+      wrapperEl: this.metaWrapperEl,
+      sizerEl: this.metaSizerEl,
+      cardEl: this.metaCardEl,
+      headerEl: this.metaHeaderEl,
+      bodyEl: this.metaBodyEl,
+      dataControl: this.dataControl,
+    });
   }
 
   /**
@@ -159,19 +160,7 @@ export class SwitcherBar {
     this.renderTabs();
     this.bindTopBarEffects();
     this.syncState(this.dataControl.getState(), true);
-    if (this.metaWrapperEl) {
-      this.metaWrapperEl.addEventListener("mouseenter", () => {
-        if (this._metaDetailsDirty) {
-          this._renderMetaDetails(
-            this._deferredMetaCard ||
-              this.dataControl.softCard ||
-              this.dataControl.activeCard,
-          );
-        } else {
-          this._updateMetaExpandedHeight();
-        }
-      });
-    }
+    this.metaChip.init();
     if (this.dataControl.activeCard) {
       this.syncMetaInfo(this.dataControl.activeCard);
       this.renderActions(this.dataControl.activeCard);
@@ -355,6 +344,14 @@ export class SwitcherBar {
       this.manageGrid?.destroy();
       this.manageGrid = createManageGrid({
         dataControl: this.dataControl,
+        sidebar: this.sidebar,
+        sources: (this.switcher?.availableSources || []).filter((source) =>
+          MANAGE_SOURCES.has(source.id),
+        ),
+        onSelectSource: (sourceId) => {
+          this.closeSidebar();
+          return this.switcher?.selectSource?.(sourceId);
+        },
         onUpload: () => this.switcher?.requestUpload?.(),
         onFetch: async () => {
           if (this.isDataBusy()) return;
@@ -1031,8 +1028,7 @@ export class SwitcherBar {
       // keeps its label expanded inline, so skip the floating tooltip.
       if (
         item === this.customizeBtn &&
-        this.topEffectsEl?.children.length === 0 &&
-        !item.classList.contains("is-disabled")
+        this.topEffectsEl?.children.length === 0
       ) {
         hideNow();
         return;
@@ -1367,170 +1363,19 @@ export class SwitcherBar {
   /* ── Meta Info (Top Bar) ───────────────────────────────────────────────── */
 
   /**
-   * Đồng bộ thông tin ảnh đang chọn lên Top Bar.
-   * Sử dụng kiến trúc Morphing Container (biến hình từ chip thu gọn sang panel chi tiết khi hover).
+   * Đồng bộ thông tin ảnh đang chọn lên Top Bar (ủy quyền cho `MetaChip`).
    * @param {Object|null} [card]
    * @param {{ includeDetails?: boolean }} [options]
    */
   syncMetaInfo(
     card = this.dataControl.softCard || this.dataControl.activeCard,
-    { includeDetails = true } = {},
+    options = {},
   ) {
-    if (!this.metaWrapperEl) return;
-    if (!card) {
-      this._deferredMetaCard = null;
-      this._metaDetailsDirty = false;
-      if (this.metaHeaderEl) this.metaHeaderEl.innerHTML = "";
-      if (this.metaSizerEl) this.metaSizerEl.innerHTML = "";
-      if (this.metaBodyEl) this.metaBodyEl.innerHTML = "";
-      this.metaWrapperEl.classList.add("is-empty");
-      return;
-    }
-
-    this.metaWrapperEl.classList.remove("is-empty");
-
-    const source =
-      this.dataControl.activeSource ||
-      this.dataControl.sources.get(this.dataControl.activeSourceId);
-    const metaData =
-      source && typeof source.getMetaData === "function"
-        ? source.getMetaData(card)
-        : null;
-    let summaryHtml = formatMetaSummaryHtml(metaData);
-    if (!summaryHtml && card.title) {
-      summaryHtml = `<span>${escapeHtml(card.title)}</span>`;
-    }
-
-    const summaryContentHtml = `<div class="meta_summary_content">${summaryHtml}</div>`;
-    let changed = false;
-    if (
-      this.metaHeaderEl &&
-      this.metaHeaderEl.innerHTML !== summaryContentHtml
-    ) {
-      this.metaHeaderEl.innerHTML = summaryContentHtml;
-      changed = true;
-    }
-    if (this.metaSizerEl && this.metaSizerEl.innerHTML !== summaryContentHtml) {
-      this.metaSizerEl.innerHTML = summaryContentHtml;
-    }
-
-    if (includeDetails) {
-      const bodyChanged = this._renderMetaDetails(card, { renderIconNow: false });
-      changed = changed || bodyChanged;
-    } else {
-      this._deferredMetaCard = card;
-      this._metaDetailsDirty = true;
-    }
-
-    if (changed) {
-      renderIcons(this.metaWrapperEl);
-    }
+    this.metaChip.sync(card, options);
   }
 
-  /**
-   * Populate the expanded hover detail list (`metaBodyEl`) and update layout dimensions.
-   * @param {Object|null} card
-   * @param {{ renderIconNow?: boolean }} [options]
-   * @returns {boolean} True when `metaBodyEl` HTML changed.
-   * @private
-   */
-  _renderMetaDetails(card, { renderIconNow = true } = {}) {
-    this._deferredMetaCard = card || null;
-    this._metaDetailsDirty = false;
-    if (!this.metaBodyEl) return false;
-    if (!card) {
-      const hadContent = this.metaBodyEl.innerHTML !== "";
-      if (hadContent) this.metaBodyEl.innerHTML = "";
-      return hadContent;
-    }
-
-    const source =
-      this.dataControl.activeSource ||
-      this.dataControl.sources.get(this.dataControl.activeSourceId);
-    const details =
-      source && typeof source.getMetaDetails === "function"
-        ? formatMetaDetailRows(source.getMetaDetails(card))
-        : [];
-
-    if (details.length > 0) {
-      const rowsHtml = details
-        .map((item) => {
-          const stackedClass = item.stacked ? " is-stacked" : "";
-          const valueHtml = item.html ? item.value : escapeHtml(item.value);
-          return `
-                        <div class="meta_detail_row${stackedClass}">
-                            <span class="meta_label">${escapeHtml(item.label)}</span>
-                            <span class="meta_value">${valueHtml}</span>
-                        </div>
-                    `;
-        })
-        .join("");
-
-      const bodyHtml = `<div class="meta_details_list">${rowsHtml}</div>`;
-      const changed = this.metaBodyEl.innerHTML !== bodyHtml;
-      if (changed) {
-        this.metaBodyEl.innerHTML = bodyHtml;
-        if (renderIconNow) renderIcons(this.metaBodyEl);
-      }
-      this._updateMetaExpandedHeight();
-      return changed;
-    }
-
-    const hadContent = this.metaBodyEl.innerHTML !== "";
-    if (hadContent) this.metaBodyEl.innerHTML = "";
-    return hadContent;
-  }
-
-  /**
-   * Cập nhật kích thước mở rộng (rộng + cao) của thẻ morph dựa trên nội dung chi tiết.
-   * Tự động tính toán bề rộng để các dòng thông tin (Author, Camera, Stats...)
-   * luôn nằm trọn trên 1 dòng, trừ các dòng multiline/stacked (như bản quyền Bing).
-   */
   _updateMetaExpandedHeight() {
-    if (!this.metaBodyEl || !this.metaCardEl) return;
-    if (this._metaHeightRafId !== null) {
-      cancelAnimationFrame(this._metaHeightRafId);
-    }
-    this._metaHeightRafId = requestAnimationFrame(() => {
-      this._metaHeightRafId = null;
-      if (!this.metaBodyEl || !this.metaCardEl) return;
-
-      // 1. Tính toán bề rộng cần thiết cho các dòng 1 hàng (bỏ qua dòng is-stacked)
-      const rows = this.metaBodyEl.querySelectorAll(
-        ".meta_detail_row:not(.is-stacked)",
-      );
-      let maxRowWidth = 0;
-      rows.forEach((row) => {
-        const labelEl = row.querySelector(".meta_label");
-        const valEl = row.querySelector(".meta_value");
-        const labelW = labelEl ? labelEl.scrollWidth : 0;
-        const valW = valEl ? valEl.scrollWidth : 0;
-        // label + gap (12px) + value
-        const total = labelW + 12 + valW;
-        if (total > maxRowWidth) maxRowWidth = total;
-      });
-
-      // Padding trái (14px) + phải (14px) = 28px, viền 2px, đệm an toàn 6px = 36px
-      const minW = 260;
-      const maxW = Math.min(480, Math.floor(window.innerWidth * 0.45));
-      const neededW = maxRowWidth > 0 ? Math.ceil(maxRowWidth + 36) : minW;
-      const finalW = Math.min(maxW, Math.max(minW, neededW));
-
-      this.metaCardEl.style.setProperty("--meta-expanded-w", `${finalW}px`);
-      if (this.metaWrapperEl) {
-        this.metaWrapperEl.style.setProperty(
-          "--meta-expanded-w",
-          `${finalW}px`,
-        );
-      }
-
-      // 2. Đo chiều cao thực tế sau khi bề rộng mới đã được áp dụng
-      const h = this.metaBodyEl.offsetHeight;
-      if (h > 0) {
-        // Viền trên 1px + viền dưới 1px = 2px
-        this.metaCardEl.style.setProperty("--meta-expanded-h", `${h + 2}px`);
-      }
-    });
+    this.metaChip.scheduleMeasure();
   }
 
   /* ── Action Buttons ────────────────────────────────────────────────────── */
@@ -1805,7 +1650,7 @@ export class SwitcherBar {
       id === "wallhaven" ||
       Boolean(source?.hasProviderSettings);
 
-    // Only sources with a browsable window get the manage view (Bing does not).
+    // Show the manage view entry for every source listed in MANAGE_SOURCES.
     if (this.manageBtn) {
       this._setButtonVisible(this.manageBtn, MANAGE_SOURCES.has(id), immediate);
       const manageLabel = this.getManageLabel(id);

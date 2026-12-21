@@ -5,6 +5,10 @@ import {
     saveSettings,
     DEFAULT_COLLECTION_SOURCE_ORDER,
 } from "/src/core/storageHandler.js";
+import {
+    normalizeCollectionOrdering,
+    itemGroupId,
+} from "/src/wallpaper/backend/sources/CollectionSource.js";
 import { initButtons } from "/src/core/ui/button.js";
 import { setDropdownValue } from "/src/core/ui/dropdown.js";
 import { createSlider } from "/src/core/ui/slider.js";
@@ -37,32 +41,37 @@ export function createCollectionSidebar({ dataControl }) {
             <label class="field" data-field="toggle" id="coll_sidebar_rotation_random_row">
                 <div class="field_body">
                     <span class="field_title" data-i18n="sp.api.collection.rotation_random"></span>
+                    <span class="field_desc" data-i18n="sp.api.collection.rotation_random_tooltip"></span>
                 </div>
                 <input type="checkbox" id="coll_sidebar_rotation_random" />
             </label>
-            <span class="tooltip" data-i18n="sp.api.collection.rotation_random_tooltip"></span>
+        </div>
+        <div class="source_sidebar_section">
+            <span class="source_sidebar_section_title" data-i18n="sp.api.collection.group_title"></span>
+            <select class="native_select" id="coll_sidebar_group_by">
+                <option value="none" data-i18n="sp.api.collection.group_none"></option>
+                <option value="video" data-i18n="sp.api.collection.group_video"></option>
+                <option value="source" data-i18n="sp.api.collection.group_source"></option>
+            </select>
+        </div>
+        <div class="source_sidebar_section hidden" id="coll_sidebar_sort_source_section">
+            <span class="source_sidebar_section_title" data-i18n="sp.api.collection.sort_source_order"></span>
+            <ul class="coll_sort_order" id="coll_sidebar_source_order"></ul>
         </div>
         <div class="source_sidebar_section">
             <span class="source_sidebar_section_title" data-i18n="sp.api.collection.sort_title"></span>
             <select class="native_select" id="coll_sidebar_sort_mode">
                 <option value="date" data-i18n="sp.api.collection.sort_date"></option>
                 <option value="effects" data-i18n="sp.api.collection.sort_effects"></option>
-                <option value="video" data-i18n="sp.api.collection.sort_video"></option>
-                <option value="source" data-i18n="sp.api.collection.sort_source"></option>
+                <option value="dimension" data-i18n="sp.api.collection.sort_dimension"></option>
             </select>
-        </div>
-        <div class="source_sidebar_section hidden" id="coll_sidebar_sort_date_section">
             <label class="field" data-field="toggle">
                 <div class="field_body">
-                    <span class="field_title" data-i18n="sp.api.collection.sort_oldest"></span>
-                    <span class="field_desc" data-i18n="sp.api.collection.sort_oldest_desc"></span>
+                    <span class="field_title" data-i18n="sp.api.collection.sort_descending"></span>
+                    <span class="field_desc" data-i18n="sp.api.collection.sort_descending_desc"></span>
                 </div>
-                <input type="checkbox" id="coll_sidebar_sort_oldest" />
+                <input type="checkbox" id="coll_sidebar_sort_descending" />
             </label>
-        </div>
-        <div class="source_sidebar_section hidden" id="coll_sidebar_sort_source_section">
-            <span class="source_sidebar_section_title" data-i18n="sp.api.collection.sort_source_order"></span>
-            <ul class="coll_sort_order" id="coll_sidebar_source_order"></ul>
         </div>
         <div class="source_sidebar_section">
             <span class="source_sidebar_section_title" data-i18n="sp.api.collection.audio_title"></span>
@@ -81,12 +90,14 @@ export function createCollectionSidebar({ dataControl }) {
     renderIcons(form);
     initButtons(form);
 
+    const groupSelect = form.querySelector("#coll_sidebar_group_by-native");
     const sortSelect = form.querySelector("#coll_sidebar_sort_mode-native");
-    const dateSection = form.querySelector("#coll_sidebar_sort_date_section");
     const sourceSection = form.querySelector(
         "#coll_sidebar_sort_source_section",
     );
-    const oldestCheckbox = form.querySelector("#coll_sidebar_sort_oldest");
+    const descendingCheckbox = form.querySelector(
+        "#coll_sidebar_sort_descending",
+    );
     const orderList = form.querySelector("#coll_sidebar_source_order");
     const volumeSection = form.querySelector("#coll_sidebar_volume_section");
     const soundCheckbox = form.querySelector("#coll_sidebar_video_sound");
@@ -124,25 +135,45 @@ export function createCollectionSidebar({ dataControl }) {
         }
     }
 
-    /* ── Sort mode ────────────────────────────────────────────────────────── */
+    /* ── Group & sort mode ────────────────────────────────────────────────── */
 
-    function syncSortSections() {
-        const mode = sortSelect.value;
-        dateSection.classList.toggle("hidden", mode !== "date");
-        sourceSection.classList.toggle("hidden", mode !== "source");
+    function getPresentSourceIds() {
+        const present = new Set();
+        if (
+            dataControl?.activeSourceId === "collection" &&
+            Array.isArray(dataControl.items)
+        ) {
+            for (const item of dataControl.items) {
+                present.add(itemGroupId(item));
+            }
+        }
+        return present;
     }
+
+    function syncGroupSections() {
+        const showOrder =
+            groupSelect.value === "source" && getPresentSourceIds().size >= 2;
+        sourceSection.classList.toggle("hidden", !showOrder);
+    }
+
+    groupSelect.addEventListener("change", () => {
+        setDropdownValue(groupSelect, groupSelect.value);
+        saveConfig({ groupBy: groupSelect.value });
+        renderSourceOrder();
+        syncGroupSections();
+        void resortCollection();
+    });
 
     sortSelect.addEventListener("change", () => {
         // Keep the visible dropdown in step even when the value is written
         // programmatically (picks through the custom UI already sync it).
         setDropdownValue(sortSelect, sortSelect.value);
         saveConfig({ sortMode: sortSelect.value });
-        syncSortSections();
         void resortCollection();
     });
 
-    oldestCheckbox.addEventListener("change", () => {
-        saveConfig({ sortOldestFirst: oldestCheckbox.checked });
+    descendingCheckbox.addEventListener("change", () => {
+        saveConfig({ sortDescending: descendingCheckbox.checked });
         void resortCollection();
     });
 
@@ -170,7 +201,9 @@ export function createCollectionSidebar({ dataControl }) {
         rowSnaps.forEach((snap) => snap.cancel());
         rowSnaps.clear();
 
-        const rows = getSourceOrder().map((id) => {
+        const present = getPresentSourceIds();
+        const visibleIds = getSourceOrder().filter((id) => present.has(id));
+        const rows = visibleIds.map((id) => {
             const row = document.createElement("li");
             // Reuse the shared bar-button chrome: hover/active come from `.btn`.
             row.className = "btn coll_sort_row";
@@ -188,10 +221,15 @@ export function createCollectionSidebar({ dataControl }) {
     }
 
     function commitSourceOrder() {
-        const order = Array.from(orderList.children).map(
+        const visibleOrder = Array.from(orderList.children).map(
             (row) => row.dataset.source,
         );
-        saveConfig({ sourceOrder: order });
+        const visibleSet = new Set(visibleOrder);
+        let idx = 0;
+        const merged = getSourceOrder().map((id) =>
+            visibleSet.has(id) ? visibleOrder[idx++] : id,
+        );
+        saveConfig({ sourceOrder: merged });
         void resortCollection();
     }
 
@@ -435,23 +473,30 @@ export function createCollectionSidebar({ dataControl }) {
         saveConfig({ rotationRandom: rotationRandomCheckbox.checked });
     });
 
-    /* ── Sync from settings ───────────────────────────────────────────────── */
+    const onCollectionItemsChanged = () => {
+        if (dataControl?.activeSourceId !== "collection") return;
+        renderSourceOrder();
+        syncGroupSections();
+    };
+    dataControl?.on?.("card:added", onCollectionItemsChanged);
+    dataControl?.on?.("card:deleted", onCollectionItemsChanged);
+    dataControl?.on?.("cards:loaded", onCollectionItemsChanged);
 
-    const SORT_MODES = ["effects", "video", "date", "source"];
+    /* ── Sync from settings ───────────────────────────────────────────────── */
 
     function syncFromSettings() {
         const cfg = currentConfig();
+        const { groupBy, sortMode, sortDescending } =
+            normalizeCollectionOrdering(cfg);
 
-        const sortMode = SORT_MODES.includes(cfg.sortMode)
-            ? cfg.sortMode
-            : "date";
         // Keeps the hidden select (the value store) and the visible dropdown
         // label in step.
-        setDropdownValue(sortSelect, sortMode);
-        syncSortSections();
-
-        oldestCheckbox.checked = cfg.sortOldestFirst === true;
+        setDropdownValue(groupSelect, groupBy);
         renderSourceOrder();
+        syncGroupSections();
+
+        setDropdownValue(sortSelect, sortMode);
+        descendingCheckbox.checked = sortDescending;
 
         const sound = Boolean(cfg.videoSound);
         const vol = typeof cfg.videoVolume === "number" ? cfg.videoVolume : 1;

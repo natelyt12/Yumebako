@@ -46,6 +46,8 @@ export class SwitcherSidebar {
     this.views = new Map();
     this.viewFactories = new Map();
     this.currentSourceId = null;
+    this._dockedSourceId = null;
+    this._dockedTargets = null;
 
     this.drawer = new Drawer({
       container: this.container,
@@ -134,6 +136,84 @@ export class SwitcherSidebar {
     await this.switcher?.loadSource?.(sourceId);
   }
 
+  /**
+   * Mount a provider's settings view inside an inline container (e.g. the left
+   * column of Manage View) without opening the slide-out drawer.
+   *
+   * @param {string} sourceId
+   * @param {Object} targets
+   * @param {HTMLElement} targets.bodyEl
+   * @param {HTMLElement} [targets.footerEl]
+   * @param {HTMLElement} [targets.titleEl]
+   * @returns {boolean} True when a view was mounted.
+   */
+  mountDocked(sourceId, { bodyEl, footerEl, titleEl } = {}) {
+    if (!bodyEl) return false;
+    if (this.drawer.isOpen) this.close();
+
+    if (this._dockedSourceId && this._dockedSourceId !== sourceId) {
+      const prev = this.views.get(this._dockedSourceId);
+      prev?.onClose?.();
+    }
+
+    const view = this._getOrCreateView(sourceId);
+    if (!view) {
+      this.unmountDocked();
+      return false;
+    }
+
+    if (view.el && view.el.parentNode !== bodyEl) {
+      bodyEl.replaceChildren(view.el);
+    }
+
+    if (footerEl) {
+      footerEl.replaceChildren();
+      if (view.actionsEl) {
+        footerEl.appendChild(view.actionsEl);
+        footerEl.hidden = false;
+      } else {
+        footerEl.hidden = true;
+      }
+    }
+
+    if (titleEl) {
+      const source = this.dataControl.sources.get(sourceId);
+      const sourceName = t(
+        `wallpaper_switcher.source.${sourceId}`,
+        source?.name || sourceId,
+      );
+      titleEl.textContent = t("wallpaper_switcher.extra_settings", {
+        source: sourceName,
+      });
+    }
+
+    this._dockedSourceId = sourceId;
+    this._dockedTargets = { bodyEl, footerEl, titleEl };
+    view.onOpen?.();
+    return true;
+  }
+
+  /**
+   * Detach any docked provider view so it can be cleanly re-mounted inside the
+   * carousel's slide-out drawer later.
+   */
+  unmountDocked() {
+    closeAllDropdowns();
+    if (this._dockedSourceId) {
+      const prev = this.views.get(this._dockedSourceId);
+      prev?.onClose?.();
+      prev?.el?.remove();
+      prev?.actionsEl?.remove();
+    }
+    this._dockedTargets?.bodyEl?.replaceChildren();
+    if (this._dockedTargets?.footerEl) {
+      this._dockedTargets.footerEl.replaceChildren();
+      this._dockedTargets.footerEl.hidden = true;
+    }
+    this._dockedSourceId = null;
+    this._dockedTargets = null;
+  }
+
   open(sourceId = this.dataControl.activeSourceId) {
     if (!this.sidebarEl || !this.bodyEl) return;
 
@@ -145,10 +225,12 @@ export class SwitcherSidebar {
       return;
     }
 
-    // Switch active view content
-    if (this.currentSourceId !== sourceId) {
-      this.bodyEl.innerHTML = "";
-      this.bodyEl.appendChild(view.el);
+    // Moving the view into the slide-out drawer ends its docked session.
+    this._dockedSourceId = null;
+
+    // Switch active view content (always re-attach if the view was previously docked).
+    if (this.currentSourceId !== sourceId || view.el?.parentNode !== this.bodyEl) {
+      this.bodyEl.replaceChildren(view.el);
       this.currentSourceId = sourceId;
     }
 
