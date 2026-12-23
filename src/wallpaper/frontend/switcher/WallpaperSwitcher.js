@@ -2,8 +2,6 @@ import { translateDOM, t } from "/src/core/i18n.js";
 import { renderIcons } from "/src/core/icon.js";
 import {
   showNotification,
-  attemptCloseSubmenu,
-  closeSubmenu,
   closeAllDropdowns,
 } from "/src/core/ui.js";
 import { getSettings } from "/src/core/storageHandler.js";
@@ -686,7 +684,7 @@ export class WallpaperSwitcher {
         // not tear down the switcher underneath it.
         if (e.key === "Escape" || e.key === "Esc") {
           e.preventDefault();
-          attemptCloseSubmenu();
+          this.bar?.closeSubmenu(false);
         }
         return;
       }
@@ -756,6 +754,7 @@ export class WallpaperSwitcher {
    * @returns {boolean}
    */
   hasActiveSubmenu() {
+    if (this.bar?.hasActiveSubmenu?.()) return true;
     const inner =
       this._innerEl ||
       this.container?.querySelector(".wallpaper_switcher_inner");
@@ -770,7 +769,7 @@ export class WallpaperSwitcher {
     this.isOpen = false;
     closeAllDropdowns();
     if (this.hasActiveSubmenu()) {
-      closeSubmenu(true);
+      this.bar?.closeSubmenu(true);
     }
     this.bar?.closeSidebar?.();
     this.bar?.hideActions();

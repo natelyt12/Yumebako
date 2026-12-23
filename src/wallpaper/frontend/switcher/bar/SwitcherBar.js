@@ -1,11 +1,10 @@
 import "./bar.css";
 import { renderIcons } from "/src/core/icon.js";
-import { t } from "/src/core/i18n.js";
+import { t, translateDOM } from "/src/core/i18n.js";
 import {
   showConfirm,
   showNotification,
-  openSubmenu,
-  closeSubmenu,
+  MenuNavigator,
   initButtons,
 } from "/src/core/ui.js";
 import {
@@ -273,11 +272,72 @@ export class SwitcherBar {
   }
 
   /**
+   * Lazily initialize the `MenuNavigator` managing the switcher sheet's
+   * main view ↔ submenu view transition.
+   * @returns {MenuNavigator|null}
+   * @private
+   */
+  _ensureNavigator() {
+    if (this._submenuNav) return this._submenuNav;
+
+    const host = this.container.closest(".wallpaper_switcher_inner");
+    const defaultView = host?.querySelector(".wallpaper_switcher_main_view");
+    const secondaryView = host?.querySelector(
+      ".wallpaper_switcher_submenu_view, .submenu_view",
+    );
+    if (!host || !defaultView || !secondaryView) return null;
+
+    this._submenuNav = new MenuNavigator({
+      viewport: host,
+      defaultView,
+      secondaryView,
+      direction: "bottom",
+      clearOnClose: true,
+      hydrate: (root) => {
+        translateDOM(root);
+        renderIcons(root);
+        initButtons(root);
+      },
+      onOpen: () => {
+        host.classList.add("submenu_active");
+      },
+      onClose: () => {
+        host.classList.remove("submenu_active");
+        const onClose = this._activeSubmenuOnClose;
+        this._activeSubmenuOnClose = null;
+        onClose?.();
+      },
+    });
+    return this._submenuNav;
+  }
+
+  /**
+   * Whether the switcher's manage/customize submenu is currently open.
+   * @returns {boolean}
+   */
+  hasActiveSubmenu() {
+    return Boolean(this._submenuNav?.isOpen);
+  }
+
+  /**
+   * Close the active switcher submenu (stepping back one level unless forced).
+   * @param {boolean} [force=false]
+   * @returns {boolean}
+   */
+  closeSubmenu(force = false) {
+    if (!this._submenuNav?.isOpen) return true;
+    return force
+      ? this._submenuNav.back(true)
+      : this._submenuNav.backDeepest(false);
+  }
+
+  /**
    * Mở submenu Quản lý hình nền toàn màn hình trượt hướng từ dưới lên trên.
    */
   openManageSubmenu() {
     const host = this.container.closest(".wallpaper_switcher_inner");
-    if (!host) return;
+    const nav = this._ensureNavigator();
+    if (!host || !nav) return;
 
     const currentHeight = Math.round(host.getBoundingClientRect().height);
     if (currentHeight > 0) {
@@ -315,26 +375,26 @@ export class SwitcherBar {
             <div class="wallpaper_manage_submenu_content" id="wallpaper_manage_submenu_content"></div>
         `;
 
-    openSubmenu({
-      container: host,
-      title: manageLabel,
+    this._activeSubmenuOnClose = () => {
+      this.manageGrid?.destroy();
+      this.manageGrid = null;
+
+      host.classList.add("manage_closing");
+      clearTimeout(this._manageCloseTimer);
+      this._manageCloseTimer = setTimeout(() => {
+        this._manageCloseTimer = null;
+        host.classList.remove("manage_closing");
+        if (host.dataset.submenuType === "manage") {
+          delete host.dataset.submenuType;
+        }
+      }, 800);
+    };
+
+    nav.open({
       content,
       direction: "bottom",
       isFullScreen: true,
-      onClose: () => {
-        this.manageGrid?.destroy();
-        this.manageGrid = null;
-
-        host.classList.add("manage_closing");
-        clearTimeout(this._manageCloseTimer);
-        this._manageCloseTimer = setTimeout(() => {
-          this._manageCloseTimer = null;
-          host.classList.remove("manage_closing");
-          if (host.dataset.submenuType === "manage") {
-            delete host.dataset.submenuType;
-          }
-        }, 800);
-      },
+      backTriggers: ".submenu_back_btn",
     });
 
     // Card grid is mounted after the submenu has injected its content shell.
@@ -379,7 +439,7 @@ export class SwitcherBar {
     if (!host) return;
 
     if (this.customizeBtn?.classList.contains("active")) {
-      closeSubmenu();
+      this.closeSubmenu();
       return;
     }
 
@@ -389,7 +449,8 @@ export class SwitcherBar {
   /** Mở submenu Customize cao tối đa bằng viewport, trượt từ dưới lên. */
   openCustomizeSubmenu(initialTabId = null) {
     const host = this.container.closest(".wallpaper_switcher_inner");
-    if (!host) return;
+    const nav = this._ensureNavigator();
+    if (!host || !nav) return;
 
     const currentHeight = Math.round(host.getBoundingClientRect().height);
     if (currentHeight > 0) {
@@ -489,37 +550,37 @@ export class SwitcherBar {
       </div>
     `;
 
-    openSubmenu({
-      container: host,
-      title,
+    this._activeSubmenuOnClose = () => {
+      this._stopCustomizeTabSpring();
+      this._tabHighlightState = null;
+      this._customizePanel?.dispose?.();
+      this._customizePanel = null;
+      this._unbindCustomizeDots();
+      this.customizeBtn?.classList.remove("active");
+
+      host.classList.add("customization_closing");
+      // Collapse the sheet back to its resting height in the same beat as the
+      // panel sliding home; waiting for the slide first read as a lag.
+      host.style.setProperty(
+        "--switcher-submenu-height",
+        "var(--switcher-inner-height, 546px)",
+      );
+      clearTimeout(this._customizeCloseTimer);
+      this._customizeCloseTimer = setTimeout(() => {
+        this._customizeCloseTimer = null;
+        host.classList.remove(
+          "customization_active",
+          "customization_closing",
+        );
+        host.style.removeProperty("--switcher-submenu-height");
+        delete host.dataset.submenuType;
+      }, 800);
+    };
+
+    nav.open({
       content,
       direction: "bottom",
-      onClose: () => {
-        this._stopCustomizeTabSpring();
-        this._tabHighlightState = null;
-        this._customizePanel?.dispose?.();
-        this._customizePanel = null;
-        this._unbindCustomizeDots();
-        this.customizeBtn?.classList.remove("active");
-
-        host.classList.add("customization_closing");
-        // Collapse the sheet back to its resting height in the same beat as the
-        // panel sliding home; waiting for the slide first read as a lag.
-        host.style.setProperty(
-          "--switcher-submenu-height",
-          "var(--switcher-inner-height, 546px)",
-        );
-        clearTimeout(this._customizeCloseTimer);
-        this._customizeCloseTimer = setTimeout(() => {
-          this._customizeCloseTimer = null;
-          host.classList.remove(
-            "customization_active",
-            "customization_closing",
-          );
-          host.style.removeProperty("--switcher-submenu-height");
-          delete host.dataset.submenuType;
-        }, 800);
-      },
+      backTriggers: ".submenu_back_btn",
     });
 
     this._bindCustomizeTabs(host, initialTabId);
@@ -811,7 +872,7 @@ export class SwitcherBar {
     if (!available) {
       const host = this.container?.closest(".wallpaper_switcher_inner");
       if (host?.classList.contains("customization_active")) {
-        closeSubmenu(true);
+        this.closeSubmenu(true);
       }
     }
   }

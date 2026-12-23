@@ -1,0 +1,105 @@
+@layer components {
+  /* ── Modular MenuNavigator Component ──────────────────────────────────
+     Single motion language for 1-viewport / 2-view sliding navigation.
+     Every rule targets the view element's own data attributes (never
+     descendant selectors from an ancestor viewport), so navigators can be
+     nested arbitrarily without CSS state leaking between levels. */
+
+  [data-nav-viewport]:not([data-nav-view]) {
+    position: relative;
+  }
+
+  /* Direction tokens scoped directly to each view element */
+  [data-nav-view][data-nav-direction="right"] {
+    --nav-enter-x: 50%;
+    --nav-enter-y: 0%;
+    --nav-recede-x: -50%;
+    --nav-recede-y: 0%;
+  }
+
+  [data-nav-view][data-nav-direction="left"] {
+    --nav-enter-x: -50%;
+    --nav-enter-y: 0%;
+    --nav-recede-x: 50%;
+    --nav-recede-y: 0%;
+  }
+
+  [data-nav-view][data-nav-direction="bottom"] {
+    --nav-enter-x: 0%;
+    --nav-enter-y: 50%;
+    --nav-recede-x: 0%;
+    --nav-recede-y: -50%;
+  }
+
+  [data-nav-view][data-nav-direction="top"] {
+    --nav-enter-x: 0%;
+    --nav-enter-y: -50%;
+    --nav-recede-x: 0%;
+    --nav-recede-y: 50%;
+  }
+
+  /* Primary (default) view: recedes along the same motion vector */
+  [data-nav-view="primary"] {
+    transition:
+      transform var(--nav-motion, var(--settings-motion, 0.8s)) var(--expo_out),
+      opacity var(--nav-motion, var(--settings-motion, 0.8s)) var(--expo_out);
+  }
+
+  [data-nav-view="primary"][data-nav-state="receded"] {
+    transform: translate(var(--nav-recede-x, -50%), var(--nav-recede-y, 0%));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Secondary view: overlays the viewport, slides to rest while fading in */
+  [data-nav-view="secondary"] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--nav-secondary-width, 100%);
+    height: var(--nav-secondary-height, 100%);
+    box-sizing: border-box;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transform: translate(var(--nav-enter-x, 50%), var(--nav-enter-y, 0%));
+    opacity: 0;
+    pointer-events: none;
+    z-index: 2;
+    transition:
+      transform var(--nav-motion, var(--settings-motion, 0.8s)) var(--expo_out),
+      opacity var(--nav-motion, var(--settings-motion, 0.8s)) var(--expo_out);
+  }
+
+  [data-nav-view="secondary"][data-nav-state="active"] {
+    transform: translate(0, 0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Optional inner scrollable body with synchronized content fade */
+  [data-nav-view="secondary"] > .nav_body,
+  [data-nav-view="secondary"] > .submenu_body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    scroll-behavior: smooth;
+    opacity: 0;
+    transition: opacity var(--nav-motion, var(--settings-motion, 0.8s))
+      var(--expo_out);
+  }
+
+  [data-nav-view="secondary"][data-nav-content-visible="true"] > .nav_body,
+  [data-nav-view="secondary"][data-nav-content-visible="true"] > .submenu_body {
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-nav-viewport] {
+      --nav-motion: 0.01s;
+    }
+  }
+}

@@ -235,6 +235,19 @@
     width: 100%;
   }
 
+  .widget_visibility_config {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: opacity 0.25s var(--smooth);
+  }
+
+  .widget_visibility_config.is_disabled {
+    opacity: 0.4;
+    pointer-events: none;
+    user-select: none;
+  }
+
   .checkbox_tooltip_group {
     display: flex;
     flex-direction: column;

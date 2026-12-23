@@ -51,7 +51,7 @@ Follow these rules whenever adding or changing user-facing markup, styles, contr
 - Preserve the full-screen start-page composition: the page itself does not scroll; scroll long settings, submenu, and dialog content inside their own bounded panels.
 - Keep long labels and descriptions usable at narrow widths. Let text wrap where appropriate, constrain flex children with `min-width: 0`, and do not allow content to push panels or controls off-screen.
 - Check viewport boundaries when sizing dialogs and submenus, ensuring bounded scrolling and usable margins.
-- Reuse existing easing tokens. Do not add competing timings to coordinated settings/sidebar/submenu transitions; keep `--settings-motion` synchronized with `SUBMENU_TRANSITION_MS` if either is intentionally changed.
+- Reuse existing easing tokens. Do not add competing timings to coordinated settings/sidebar/navigator transitions; keep `--settings-motion` synchronized with `--nav-motion` and `DEFAULT_TRANSITION_MS` (`src/core/ui/menuNavigator.js`) if intentionally changed.
 
 ## 3. Settings information layout
 
@@ -60,7 +60,7 @@ Follow these rules whenever adding or changing user-facing markup, styles, contr
 - Use `.section_divider` to separate groups when a heading is not appropriate. Do not draw separators with text glyphs or ad-hoc borders.
 - Use `.setting_option` or the existing feature-specific layout for a label/control row, and keep descriptions visually secondary with `.tooltip`.
 - Use the existing sidebar navigation (`.settings_nav`, `.nav_group`, `.nav_item`) for settings navigation. Localize navigation tooltips through `data-tooltip-i18n`; do not add a separate tooltip element for every nav item.
-- When a submenu can be left with unsaved edits, integrate with `isDirty`, `onCancel`, `onBeforeClose`, and `setSubmenuDirty` rather than implementing a parallel dirty-state or close flow.
+- When a navigated panel can be left with unsaved edits, integrate with `createDirtyGuard` (`src/core/ui/dirtyGuard.js`) via `MenuNavigator`'s `onBeforeClose` hook rather than implementing a parallel dirty-state or close flow.
 
 ## 4. Shared controls and components
 
@@ -99,12 +99,12 @@ Use the shared UI components through `src/core/ui.js` and their implementations 
 - Provide the real bounds, step, initial/default value, unit, and change handler. Localize both the label and unit where needed. Avoid building a second slider markup/interaction implementation for the same use case.
 - Use component-specific CSS variables in `src/core/ui/slider.css` for its compact number input, unit, track, and step/reset controls rather than overriding global form styles.
 
-### Drawers, submenus, dialogs, and notifications
+### Drawers, MenuNavigator, dialogs, and notifications
 
 - Use `new Drawer({ container, title, width, placement, triggerBtn, onOpen, onClose })` from `src/core/ui.js` for sliding side-sheet drawers. Supports dynamic width (`--drawer-width`, e.g. `"380px"`, `"720px"`), left/right placement (`placement: "left" | "right"`), 2-column grid content via `.ui_drawer_grid_2col`, Decoupled Layering (`::before` backdrop-filter), Escape dismissal, and automatic focus restoration.
-- Open submenus with `openSubmenu({ title, content, container, direction, width, isFullScreen, isDirty, onCancel, onBeforeClose, onClose })` or `openSidebarSubmenu(title, contentNode, options)` and close via `closeSubmenu(force)` / `closeSidebarSubmenu(force)`. Supported `direction` values are `"right"` (default), `"left"`, `"bottom"`, and `"top"`, with the parent view receding along the same motion vector. If `container` does not already contain `.submenu_view`, the helper creates `<div class="submenu_view"><div class="submenu_body"></div></div>` automatically. Use `width` and `isFullScreen` only when the content requires them. The hold-to-preview eye button lives in the Settings nav and is always available, so there is no per-submenu preview flag.
-- Submenu motion is owned by `src/core/ui/submenu.css`. A host only supplies markup (`host.submenu_active` state, a `.submenu_view` panel and a `.submenu_main_view`) plus the `--submenu-motion` token when its chrome needs to stay in lockstep. **Never** re-declare `position` / `transform` / `opacity` / `transition` for `.submenu_view`, `.settings_submenu_view`, `.submenu_body`, or a main view in a feature stylesheet — because `features` is a later cascade layer, such duplicates silently override the shared four-direction animation (this is what previously stopped the Settings panel and the Wallpaper Switcher's "Quản lý hình nền" panel from actually animating).
-- Allow the submenu helper to translate content, render icons, and initialize controls. If controls are added later, initialize the affected subtree through the shared helpers.
+- Use `new MenuNavigator({ viewport, defaultView, secondaryView, direction, triggers, backTriggers, sizeTarget, defaultSize, secondarySize, clearOnClose, hydrate, onBeforeOpen, onOpen, onEntered, onBeforeClose, onClose, onExited })` from `src/core/ui.js` for 1-viewport / 2-view sliding navigation. Supported `direction` values are `"right"` (default), `"left"`, `"bottom"`, and `"top"`, with `defaultView` receding along the same motion vector. A child view of one `MenuNavigator` may simultaneously act as the `viewport` of a nested `MenuNavigator` for multi-level flows; size requests (`width` / `height`) bubble up via `NAV_SIZE_CHANGE_EVENT` (`menu-nav:sizechange`) to `--nav-active-width` / `--nav-active-height` on the outermost host. Use `back()` to close a specific navigator level and `backDeepest()` for shared back buttons or Escape handling.
+- Navigator motion is owned by `src/core/ui/menuNavigator.css` (`@layer components`), scoped strictly via `[data-nav-view]` / `[data-nav-state]` / `[data-nav-direction]` on each view element so nested navigators never leak CSS state downward. **Never** re-declare `position` / `transform` / `opacity` / `transition` for `[data-nav-view="primary"]` or `[data-nav-view="secondary"]` in a feature stylesheet — hosts only customize `--nav-motion`, `--nav-enter-*` / `--nav-recede-*`, or `--nav-secondary-width` / `--nav-secondary-height` tokens.
+- Use `createDirtyGuard({ isDirty, indicatorEl, timeoutMs, onWarn, onCancel })` from `src/core/ui.js` to attach the 2-step unsaved-changes confirmation guard to `MenuNavigator`'s `onBeforeClose` hook.
 - Use the Promise-based `showConfirm(msg, options)` for confirmation dialogs and `showAlert(msg, options)` for system alerts. Dialogs are centered modal surfaces with translucent backdrops, destructive styling (`isDanger`), and keyboard support (Escape to dismiss, Enter to confirm).
 - Use `showNotification(message, type)` for brief feedback (`info`, `success`, `error`, or `warning`). Do not use transient notifications as the only place to communicate information that the user must retain or act on.
 

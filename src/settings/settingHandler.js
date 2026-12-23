@@ -1,9 +1,9 @@
 import {
   initButtons,
-  initToggleSettingBtn,
   initSubToggle,
   showConfirm,
-  closeSidebarSubmenu,
+  MenuNavigator,
+  createDirtyGuard,
 } from "/src/core/ui.js";
 import { renderIcons } from "/src/core/icon.js";
 import { t, translateDOM } from "/src/core/i18n.js";
@@ -19,6 +19,177 @@ import clockSettingHtml from "/src/widgets/clock/setting.html?raw";
 import weatherSettingHtml from "/src/widgets/weather/setting.html?raw";
 import searchSettingHtml from "/src/search/setting.html?raw";
 import "./settings.css";
+
+/** @type {MenuNavigator|null} */
+let settingsNavigator = null;
+
+/** @type {ReturnType<typeof createDirtyGuard>|null} */
+let settingsDirtyGuard = null;
+
+/**
+ * Get the root `MenuNavigator` instance managing the Settings panel.
+ * @returns {MenuNavigator|null}
+ */
+export function getSettingsNavigator() {
+  return settingsNavigator;
+}
+
+/**
+ * Get the shared `dirtyGuard` attached to the Settings panel navigator.
+ * @returns {ReturnType<typeof createDirtyGuard>|null}
+ */
+export function getSettingsDirtyGuard() {
+  return settingsDirtyGuard;
+}
+
+/**
+ * Measure the settings navigation main group height for smooth nav morphing.
+ */
+function updateNavShift() {
+  const navMain = document.getElementById("setting_nav_main");
+  const settingsNav = document.querySelector(".settings_nav");
+  if (navMain && settingsNav) {
+    const gap = parseInt(getComputedStyle(settingsNav).gap, 10) || 8;
+    const shiftY = navMain.offsetHeight + gap;
+    settingsNav.style.setProperty("--nav-shift-y", `${shiftY}px`);
+  }
+}
+
+function initSettingsNavigator() {
+  const wrapper = document.getElementById("setting_wrapper");
+  const viewport = document.getElementById("settings_content");
+  const defaultView = viewport?.querySelector(".settings_main_view");
+  const secondaryView = viewport?.querySelector(".settings_submenu_view");
+  const backBtn = document.getElementById("submenu_back_btn");
+  const dirtyDot = document.getElementById("submenu_dirty_dot");
+
+  if (!wrapper || !viewport || !defaultView || !secondaryView) return;
+
+  settingsDirtyGuard?.destroy();
+  settingsDirtyGuard = createDirtyGuard({
+    indicatorEl: dirtyDot,
+  });
+
+  settingsNavigator?.destroy();
+  settingsNavigator = new MenuNavigator({
+    viewport,
+    defaultView,
+    secondaryView,
+    sizeTarget: wrapper,
+    direction: "right",
+    clearOnClose: true,
+    hydrate: (root) => {
+      translateDOM(root);
+      renderIcons(root);
+      initButtons(root);
+    },
+    onBeforeClose: () => settingsDirtyGuard.canClose(),
+    onOpen: () => {
+      updateNavShift();
+      wrapper.classList.add("submenu_active");
+    },
+    onClose: () => {
+      settingsDirtyGuard.reset();
+      wrapper.classList.remove("submenu_active", "preview_eye_active");
+    },
+  });
+
+  if (backBtn) {
+    backBtn.onclick = () => settingsNavigator?.backDeepest();
+  }
+}
+
+let isToggleSettingBtnInitialized = false;
+
+/**
+ * Initialize the Settings panel open/close toggle button and click-outside dismissal.
+ */
+function initToggleSettingBtn() {
+  if (isToggleSettingBtnInitialized) return;
+  isToggleSettingBtnInitialized = true;
+
+  const settingToggleBtn = document.getElementById("setting_toggle_btn");
+  const settingCloseBtn = document.getElementById("setting_close_btn");
+  const settingWrapper = document.getElementById("setting_wrapper");
+  const actionButtons = document.getElementById("action_buttons");
+
+  if (!settingToggleBtn || !settingWrapper) return;
+
+  // Thời gian chờ (ms) khớp với chuyển động đóng panel Settings trước khi hiện lại nút trigger
+  const ACTION_BUTTONS_RESTORE_MS = 450;
+  let actionButtonsRestoreTimer = null;
+
+  const setOpenState = (isOpen) => {
+    if (actionButtonsRestoreTimer) {
+      clearTimeout(actionButtonsRestoreTimer);
+      actionButtonsRestoreTimer = null;
+    }
+
+    if (isOpen) {
+      settingWrapper.classList.add("setting_wrapper_opened");
+      settingToggleBtn.classList.add("setting_toggle_btn_opened");
+      actionButtons?.classList.add("setting_toggle_btn_opened");
+      actionButtons?.classList.remove("toggle_hidden");
+      updateNavShift();
+      return;
+    }
+
+    settingWrapper.classList.remove("setting_wrapper_opened");
+    settingToggleBtn.classList.remove("setting_toggle_btn_opened");
+
+    actionButtonsRestoreTimer = setTimeout(() => {
+      actionButtonsRestoreTimer = null;
+      actionButtons?.classList.remove("setting_toggle_btn_opened");
+      const isDim = getSettings().hideToggleButton === true;
+      if (isDim) {
+        actionButtons?.classList.add("toggle_hidden");
+      } else {
+        actionButtons?.classList.remove("toggle_hidden");
+      }
+    }, ACTION_BUTTONS_RESTORE_MS);
+  };
+
+  const closeSettings = () => {
+    if (settingsNavigator?.isOpen) {
+      const closed = settingsNavigator.back();
+      if (!closed) return;
+    }
+    setOpenState(false);
+  };
+
+  settingToggleBtn.addEventListener("click", () => {
+    const isOpen = settingWrapper.classList.contains("setting_wrapper_opened");
+    if (!isOpen) {
+      setOpenState(true);
+    }
+  });
+
+  if (settingCloseBtn) {
+    settingCloseBtn.addEventListener("click", () => {
+      closeSettings();
+    });
+  }
+
+  // Click outside to close settings panel
+  document.addEventListener("pointerdown", (e) => {
+    const isOpen = settingWrapper.classList.contains("setting_wrapper_opened");
+    if (!isOpen) return;
+
+    const target = e.target;
+    if (
+      target.closest("#setting_wrapper") ||
+      target.closest("#action_buttons") ||
+      target.closest("#setting_toggle_btn") ||
+      target.closest(".dialog_root") ||
+      target.closest(".dropdown") ||
+      target.closest(".notification_container")
+    ) {
+      return;
+    }
+
+    closeSettings();
+  });
+}
 
 export async function initSettingsLauncher() {
   const wrapper = document.getElementById("setting_wrapper");
@@ -47,6 +218,7 @@ export async function initSettingsLauncher() {
     initSubToggle();
     initButtons();
     renderIcons();
+    initSettingsNavigator();
     initToggleSettingBtn();
     initSettingsNav();
     initNavFloatingTooltip();
@@ -131,7 +303,7 @@ function initSettingsNav() {
       const tabId = item.getAttribute("data-tab");
       if (!tabId) return;
 
-      closeSidebarSubmenu();
+      settingsNavigator?.back();
 
       // Remove active class from all nav items and tab contents
       navItems.forEach((nav) => nav.classList.remove("active"));

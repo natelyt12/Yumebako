@@ -149,36 +149,31 @@
   }
 
   /* Customize Submenu: vertical slide with 40% travel distance and clean clipping */
-  .wallpaper_switcher_inner[data-submenu-type="customize"],
-  .wallpaper_switcher_inner[data-submenu-type="customize"] .submenu_view,
   .wallpaper_switcher_inner[data-submenu-type="customize"]
-    .settings_submenu_view {
-    --submenu-enter-x: 0%;
-    --submenu-enter-y: 40%;
-    --submenu-recede-x: 0%;
-    --submenu-recede-y: -40%;
+    > [data-nav-view="secondary"] {
+    --nav-enter-x: 0%;
+    --nav-enter-y: 40%;
   }
 
-  .wallpaper_switcher_inner[data-submenu-type="customize"] .submenu_main_view {
-    --submenu-recede-x: 0%;
-    --submenu-recede-y: -40%;
+  .wallpaper_switcher_inner[data-submenu-type="customize"]
+    > [data-nav-view="primary"] {
+    --nav-recede-x: 0%;
+    --nav-recede-y: -40%;
   }
 
   /* Manage Submenu: host itself rises from 546px to 100vh, so the panel
-     stays pinned at top: 0 (--submenu-enter-y: 0%) to hug the top edge
+     stays pinned at top: 0 (--nav-enter-y: 0%) to hug the top edge
      throughout open/close, while the main view recedes -50% like Settings. */
-  .wallpaper_switcher_inner[data-submenu-type="manage"],
-  .wallpaper_switcher_inner[data-submenu-type="manage"] .submenu_view,
-  .wallpaper_switcher_inner[data-submenu-type="manage"] .settings_submenu_view {
-    --submenu-enter-x: 0%;
-    --submenu-enter-y: 0%;
-    --submenu-recede-x: 0%;
-    --submenu-recede-y: -50%;
+  .wallpaper_switcher_inner[data-submenu-type="manage"]
+    > [data-nav-view="secondary"] {
+    --nav-enter-x: 0%;
+    --nav-enter-y: 0%;
   }
 
-  .wallpaper_switcher_inner[data-submenu-type="manage"] .submenu_main_view {
-    --submenu-recede-x: 0%;
-    --submenu-recede-y: -50%;
+  .wallpaper_switcher_inner[data-submenu-type="manage"]
+    > [data-nav-view="primary"] {
+    --nav-recede-x: 0%;
+    --nav-recede-y: -50%;
   }
 
   /* 2. Submenu View: khung/kích thước/transition do `.submenu_view` dùng chung

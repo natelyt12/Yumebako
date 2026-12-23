@@ -288,7 +288,6 @@ function syncWidgetToggle() {
             }
         }
         syncSearchSidebarPlacement();
-        updateSidebarDividerVisibility(settings);
     });
 
     subscribe("widgets", (widgets) => {
@@ -307,6 +306,14 @@ function syncWidgetToggle() {
 
         widgetCheckbox.checked = enabled;
 
+        const visibilityConfig = document.getElementById("widget_visibility_config");
+        if (visibilityConfig) {
+            visibilityConfig.classList.toggle("is_disabled", !enabled);
+            visibilityConfig.querySelectorAll("input").forEach((input) => {
+                input.disabled = !enabled;
+            });
+        }
+
         const widgetSidebarElements = document.querySelectorAll(".widget_sidebar_element");
         if (!enabled) {
             widgetSidebarElements.forEach((el) => {
@@ -318,7 +325,6 @@ function syncWidgetToggle() {
             syncSearchSidebarPlacement();
         }
         syncSearchSidebarPlacement();
-        updateSidebarDividerVisibility(getSettings());
 
         if (!enabled) {
             const activeTab = document.querySelector(".nav_item.active");
@@ -368,17 +374,6 @@ function syncWidgetToggle() {
     };
 }
 
-function updateSidebarDividerVisibility(settings = getSettings()) {
-    const divider = document.getElementById("widget_subtabs_divider");
-    if (!divider) return;
-    const globalEnabled = settings.widgets?.enabled !== false;
-    const hasAnySubTab =
-        settings.widgets?.clock?.enabled !== false ||
-        settings.widgets?.weather?.enabled !== false ||
-        isSearchWidgetActive(settings);
-    divider.classList.toggle("is_collapsed", !(globalEnabled && hasAnySubTab));
-}
-
 function updateSidebarTabVisibility(tabId, isVisible) {
     const tab = document.querySelector(`.nav_item[data-tab="${tabId}"]`);
     const settings = getSettings();
@@ -393,8 +388,6 @@ function updateSidebarTabVisibility(tabId, isVisible) {
             if (widgetsTab) widgetsTab.dispatchEvent(new MouseEvent("click", { bubbles: true }));
         }
     }
-
-    updateSidebarDividerVisibility(settings);
 }
 
 function syncIndividualWidgetToggles() {
@@ -453,7 +446,6 @@ function syncIndividualWidgetToggles() {
         const syncWidgetSearchToggle = () => {
             searchToggle.checked = isSearchWidgetActive();
             syncSearchSidebarPlacement();
-            updateSidebarDividerVisibility();
         };
         syncWidgetSearchToggle();
         subscribe("search", syncWidgetSearchToggle);

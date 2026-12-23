@@ -86,12 +86,10 @@
   }
 
   .nav_group_close {
-    transition: transform var(--settings-motion) var(--expo_out);
-    will-change: transform;
-  }
-
-  #setting_wrapper.submenu_active .nav_group_close {
-    transform: translateY(calc(-1 * var(--nav-shift-y, 0px)));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--nav_gap);
   }
 
   .nav_item {
@@ -149,6 +147,11 @@
     height: 22px;
   }
 
+  .submenu_back_btn svg {
+    width: 24px;
+    height: 24px;
+  }
+
   .nav_item:hover:not(.active) {
     color: var(--text-primary);
   }
@@ -167,28 +170,6 @@
 
   .nav_item:active:not(.active) {
     transform: scale(0.92);
-  }
-
-  .nav_divider {
-    width: 32px;
-    height: 1px;
-    background-color: var(--divider);
-    opacity: 0.45;
-    margin: 4px 0;
-    flex-shrink: 0;
-    transition:
-      height 0.28s var(--expo_out),
-      margin 0.28s var(--expo_out),
-      opacity 0.2s var(--smooth),
-      transform 0.28s var(--expo_out);
-  }
-
-  .nav_divider.is_collapsed {
-    height: 0;
-    margin: calc(-1 * var(--nav_gap)) 0 0 0;
-    opacity: 0;
-    transform: scaleX(0.3);
-    pointer-events: none;
   }
 
   .nav_item svg {
@@ -280,48 +261,26 @@
     pointer-events: none !important;
   }
 
-  /* Morphing Slot: holds Close and Back buttons in the exact same footprint */
-  .nav_slot_morph {
-    position: relative;
-    width: var(--nav_item_size);
-    height: var(--nav_item_size);
-    flex-shrink: 0;
-  }
-
-  .nav_slot_morph .nav_item {
+  /* Dedicated Back button pill: parked above the top edge when idle, sliding
+     down into the top slot as #setting_nav_main clears upward. Avoid opacity /
+     will-change: opacity here so .nav_group::before keeps its backdrop-filter blur. */
+  .nav_group_back {
     position: absolute;
-    inset: 0;
-    margin: 0;
-    transition:
-      opacity 0.2s var(--smooth),
-      transform 0.26s cubic-bezier(0.34, 1.35, 0.64, 1),
-      color 0.2s var(--smooth);
-  }
-
-  /* Main menu state: Close is visible, Back is hidden */
-  .nav_slot_morph .nav_item_close {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-    pointer-events: auto;
-  }
-
-  .nav_slot_morph .submenu_back_btn {
-    opacity: 0;
-    transform: scale(0.65) rotate(-90deg);
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
     pointer-events: none;
+    transform: translateY(calc(-100% - 24px));
+    will-change: transform;
+    transition: transform var(--settings-motion) var(--expo_out);
   }
 
-  /* Submenu state: Back is visible, Close is hidden */
-  #setting_wrapper.submenu_active .nav_slot_morph .nav_item_close {
-    opacity: 0;
-    transform: scale(0.65) rotate(90deg);
-    pointer-events: none;
-  }
-
-  #setting_wrapper.submenu_active .nav_slot_morph .submenu_back_btn {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
+  #setting_wrapper.submenu_active .nav_group_back {
     pointer-events: auto;
+    transform: translateY(0);
   }
 
   /* Wallpaper Switcher trigger, always visible in the bottom group. It is a

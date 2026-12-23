@@ -193,11 +193,17 @@ export function initSearchSettings() {
   };
 
   const syncModeAndEnableUi = () => {
-    const cfg = getSettings().search || {};
+    const settings = getSettings();
+    const cfg = settings.search || {};
+    const widgetsEnabled = settings.widgets?.enabled !== false;
     const enabled = cfg.enabled !== false;
     const mode = cfg.mode === "widget" ? "widget" : "integrated";
     if (enableToggle) enableToggle.checked = enabled;
     modeButtons.forEach((btn) => {
+      const isWidgetBtn = btn.dataset.mode === "widget";
+      const isDisabled = isWidgetBtn && !widgetsEnabled;
+      btn.disabled = isDisabled;
+      btn.classList.toggle("is_disabled", isDisabled);
       btn.classList.toggle("active", btn.dataset.mode === mode);
     });
     if (integratedSection) {
@@ -223,6 +229,7 @@ export function initSearchSettings() {
 
   modeButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
+      if (btn.disabled) return;
       const nextMode = btn.dataset.mode;
       if (!nextMode) return;
       const currentMode =
@@ -232,6 +239,8 @@ export function initSearchSettings() {
       }
     });
   });
+
+  subscribe("widgets", syncModeAndEnableUi);
 
   if (providerSelect) {
     const resolveEngine = (id) =>

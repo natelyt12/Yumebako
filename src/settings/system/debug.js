@@ -3,10 +3,11 @@ import { getFromStore, saveToStore } from "/src/core/db.js";
 import { t } from "/src/core/i18n.js";
 import {
   showNotification,
-  openSidebarSubmenu,
   showConfirm,
   showAlert,
+  MenuNavigator,
 } from "/src/core/ui.js";
+import { getSettingsNavigator } from "/src/settings/settingHandler.js";
 import { initIdbTracker } from "/src/settings/system/debugIdbTracker.js";
 
 const DEBUG_UNLOCK_TAPS = 7;
@@ -218,20 +219,85 @@ function initSubmenuTest() {
       const inputVal = document
         .getElementById("test_submenu_width")
         ?.value.trim();
-      const title = inputVal ? `Submenu (${inputVal})` : "Advanced Settings";
-      openSidebarSubmenu(title, createSubmenuContent("Test Submenu Details"), {
-        width: inputVal,
+      getSettingsNavigator()?.open({
+        content: createSubmenuContent("Test Submenu Details"),
+        width: inputVal || null,
       });
     });
 
   document
     .getElementById("test_sidebar_submenu_fullscreen")
     ?.addEventListener("click", () => {
-      openSidebarSubmenu(
-        "Fullscreen Submenu",
-        createSubmenuContent("Fullscreen Submenu Details"),
-        { isFullScreen: true },
-      );
+      getSettingsNavigator()?.open({
+        content: createSubmenuContent("Fullscreen Submenu Details"),
+        isFullScreen: true,
+      });
+    });
+
+  document
+    .getElementById("test_nested_navigator")
+    ?.addEventListener("click", () => {
+      const rootNav = getSettingsNavigator();
+      if (!rootNav) return;
+
+      const nestedViewport = document.createElement("div");
+      nestedViewport.style.cssText =
+        "position:relative;flex:1;height:100%;overflow:hidden;";
+
+      const level1View = document.createElement("div");
+      level1View.className = "setting_section";
+      level1View.innerHTML = `
+        <p class="setting_title">Level 1 (420px)</p>
+        <span class="tooltip">Nested viewport inside Level 1. Open Level 2 to test size bubbling up to the outer Settings panel.</span>
+        <div class="setting_options flex_col gap_8">
+          <button id="nested_open_wide" class="field" data-field="submenu">Open Level 2 (Wider: 580px)</button>
+          <button id="nested_open_narrow" class="field" data-field="submenu">Open Level 2 (Narrower: 280px)</button>
+        </div>
+      `;
+
+      const level2View = document.createElement("div");
+      level2View.innerHTML = `
+        <div class="nav_body">
+          <div class="setting_section">
+            <p class="setting_title" id="nested_l2_title">Level 2</p>
+            <span class="tooltip">Use the button below or the Settings Back button to step back to Level 1 (420px).</span>
+            <div class="setting_options flex_col gap_8">
+              <button id="nested_l2_back" class="btn">Back to Level 1</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      nestedViewport.append(level1View, level2View);
+
+      rootNav.open({
+        content: nestedViewport,
+        width: "420px",
+      });
+
+      const innerNav = new MenuNavigator({
+        viewport: nestedViewport,
+        defaultView: level1View,
+        secondaryView: level2View,
+        direction: "right",
+        backTriggers: level2View.querySelector("#nested_l2_back"),
+      });
+
+      level1View
+        .querySelector("#nested_open_wide")
+        ?.addEventListener("click", () => {
+          const titleEl = level2View.querySelector("#nested_l2_title");
+          if (titleEl) titleEl.textContent = "Level 2 (580px)";
+          innerNav.open({ width: "580px" });
+        });
+
+      level1View
+        .querySelector("#nested_open_narrow")
+        ?.addEventListener("click", () => {
+          const titleEl = level2View.querySelector("#nested_l2_title");
+          if (titleEl) titleEl.textContent = "Level 2 (280px)";
+          innerNav.open({ width: "280px" });
+        });
     });
 }
 
